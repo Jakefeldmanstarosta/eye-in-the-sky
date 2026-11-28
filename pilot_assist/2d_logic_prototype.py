@@ -149,7 +149,7 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
 
     Returns:
         tuple: A tuple (positions_arr, commanded_velocities_arr,
-            filtered_velocities_arr):
+            filtered_velocities_arr, time_arr):
             positions_arr (np.ndarray): Position of the drone at each time
                 step, shape (N, 2), where N is the number of steps. Each row
                 is (x, y) in metres.
@@ -159,12 +159,15 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
             filtered_velocities_arr (np.ndarray): Velocity actually used
                 after the safety filter, shape (N - 1, 2), in m/s. Row k
                 matches row k of commanded_velocities_arr.
+            time_arr (np.ndarray): Time in seconds at the start of each
+                step, shape (N - 1,). Entry k is the time at which row k of
+                the velocity arrays was commanded.
     """
 
     # Calculate number of steps required to complete the duration at step size dt.
     steps = round((duration / dt) + 1)
 
-    # Create a position vector using a numpy array of size (steps - 1) x 2. Array contains a position for every step between positions. Every position is given as a vector (x,y).
+    # Create a position vector using a numpy array of size (steps) x 2. Array contains a position for every step in time. Every position is given as a vector (x,y).
     positions_arr = np.zeros((steps, 2))
 
     # Set the starting position at first position vector at t=0 (x0,y0) in position array to passed starting_position.
@@ -208,7 +211,7 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
 
 
 # PLOT THE SIMULATION DATA:
-def plot(positions, commanded_velocities, filtered_velocities, time_array):
+def plot(positions, commanded_velocities, filtered_velocities, time_arr):
     """Plot the flight path and the commanded vs filtered velocities.
 
     Draws three panels side by side:
@@ -247,7 +250,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_array):
     axs[1].plot(time_arr, commanded_velocities[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
     axs[1].plot(time_arr, filtered_velocities[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
     axs[1].set_title("Commanded/Filtered Velocity Over Time (X)")
-    axs[1].set_xlabel("Time [steps]")
+    axs[1].set_xlabel("Time [s]")
     axs[1].set_ylabel("Velocity [m/s]")
     axs[1].grid(True)
     axs[1].legend()
@@ -256,7 +259,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_array):
     axs[2].plot(time_arr, commanded_velocities[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
     axs[2].plot(time_arr, filtered_velocities[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
     axs[2].set_title("Commanded/Filtered Velocity Over Time (Y)")
-    axs[2].set_xlabel("Time [steps]")
+    axs[2].set_xlabel("Time [s]")
     axs[2].set_ylabel("Velocity [m/s]")
     axs[2].grid(True)
     axs[2].sharey(axs[1])
