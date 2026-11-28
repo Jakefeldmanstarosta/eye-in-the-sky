@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 
 # CONSTANTS:
 # Position of obstacle drone is trying to avoid.
-OBSTACLE = np.array([5,3])
+OBSTACLE = np.array([5,2])
 
 # Radius around obstacle that drone avoids instead of obstacle. Gives buffer in the event the avoidance fails. Drone still won't collide with obstacle.
 SAFETY_BUFFER_DISTANCE = 0.1
@@ -203,26 +203,64 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
 
 
 # PLOT THE SIMULATION DATA:
-def plot(position):
-    """Plot the drone's flight path from above.
+def plot(positions, commanded_velocities, filtered_velocities):
+    """Plot the flight path and the commanded vs filtered velocities.
 
-    Forward (x) is drawn up the screen and sideways (y) across it.
+    Draws three panels side by side:
+    - The flight path from above, with forward (x) up the screen and
+      sideways (y) across it, plus the obstacle.
+    - The x-component (forward) of the commanded and filtered velocity
+      over time.
+    - The y-component (sideways) of the commanded and filtered velocity
+      over time.
 
     Args:
-        position (np.ndarray): Positions of the drone at each time step,
+        positions (np.ndarray): Position of the drone at each time step,
             shape (N, 2). Each row is (x, y) in metres.
+        commanded_velocities (np.ndarray): Velocity commanded by the pilot
+            during each step, shape (N - 1, 2), in m/s.
+        filtered_velocities (np.ndarray): Velocity actually used after the
+            safety filter, shape (N - 1, 2), in m/s.
     """
+    # Create grid of subplots for drone position and commanded velocity and filtered velocity vs time in the x and y directions.
+    fig, axs = plt.subplots(nrows=1, ncols=3, figsize=(19.2,4.8))
 
-    fig, ax = plt.subplots()
+    # DRONE POSITION GRAPH:
     # Slice the position array by columns, taking the column of x positions through time and column of y positions through time, and plotting them against each other.
     # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
-    ax.plot(position[:,1], position[:,0], '-o')
-    ax.plot(OBSTACLE[1],OBSTACLE[0], '-o')
-    # Set ratio of axes equal
-    ax.axis('equal')
+    axs[0].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
+    axs[0].plot(OBSTACLE[1],OBSTACLE[0], '-o', color='tab:red', label='Obstacle', markersize=10)
+    axs[0].set_title("Drone Position")
+    axs[0].set_xlabel("Y Position [m]")
+    axs[0].set_ylabel("X Position [m]")
+    axs[0].axis('equal')
+    axs[0].grid(True)
+    axs[0].legend()
+
+    # SPEED GRAPHS (X AND Y):
+    # Create array from 0 to how many steps through time the flight data contains
+    t = np.arange(0,len(filtered_velocities))
+
+    # Commanded/Filtered Velocity vs Time (x)
+    axs[1].plot(t, commanded_velocities[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
+    axs[1].plot(t, filtered_velocities[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
+    axs[1].set_title("Commanded/Filtered Velocity Over Time (X)")
+    axs[1].set_xlabel("Time [steps]")
+    axs[1].set_ylabel("Velocity [m/s]")
+    axs[1].grid(True)
+    axs[1].legend()
+
+    # Commanded/Filtered Velocity vs Time (y)  
+    axs[2].plot(t, commanded_velocities[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
+    axs[2].plot(t, filtered_velocities[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
+    axs[2].set_title("Commanded/Filtered Velocity Over Time (Y)")
+    axs[2].set_xlabel("Time [steps]")
+    axs[2].set_ylabel("Velocity [m/s]")
+    axs[2].grid(True)
+    axs[2].sharey(axs[1])
+    axs[2].legend()
+
     plt.show()
 
-positions, velocities, filtered_velocities = fly(0.5, 5, diagonal, safety_filter)
-print(velocities)
-print(filtered_velocities)
-plot(positions)
+positions, commanded_velocities, filtered_velocities = fly(0.1, 5, diagonal, safety_filter)
+plot(positions, commanded_velocities, filtered_velocities)
