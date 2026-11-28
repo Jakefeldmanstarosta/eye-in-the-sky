@@ -156,10 +156,10 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
     steps = round((duration / dt) + 1)
 
     # Create a position vector using a numpy array of size (steps) x 2. Array contains a position for every step in time. Every position is given as a vector (x,y).
-    position = np.zeros((steps, 2))
+    positions = np.zeros((steps, 2))
 
     # Set the starting position at first position vector at t=0 (x0,y0) in position array to passed starting_position.
-    position[0] = starting_position
+    positions[0] = starting_position
 
     # Loop to simulate motion through time. Start at second position since initial position is already given and added to the position array. 
     # Loop as many times as steps requred (calculated above) to reach complete total duration. Starts at index 1.
@@ -170,10 +170,10 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
         # Then takes that commanded velocity and passes it through the passed safety filter function, along with position we are stepping from.
         # Safety filter returns a filtered velocity (if necessary based on checks inside the safety filter).
         # Finally sets the current position equal to the previous position plus the difference in position in the time dt (pos2 = pos1 + vdt, v being the filtered velocity returned from safety filter).
-        position[step] = position[step-1] + safety_filter(pilot(elapsed_time), position[step-1]) * dt
+        positions[step] = positions[step-1] + safety_filter(pilot(elapsed_time), positions[step-1]) * dt
 
     # After flight simulation is finished, it returns the numpy array with the simulated flight position data filled in. 
-    return position
+    return positions
 
 
 # PLOT THE SIMULATION DATA:
@@ -195,7 +195,6 @@ def plot(position):
     # Set ratio of axes equal
     ax.axis('equal')
     plt.show()
-
 
 position = fly(0.5, 5, diagonal, safety_filter)
 plot(position)
