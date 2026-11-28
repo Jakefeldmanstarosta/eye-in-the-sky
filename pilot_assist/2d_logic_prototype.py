@@ -164,18 +164,23 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
     # Calculate number of steps required to complete the duration at step size dt.
     steps = round((duration / dt) + 1)
 
-    # Create a position vector using a numpy array of size (steps) x 2. Array contains a position for every step in time. Every position is given as a vector (x,y).
+    # Create a position vector using a numpy array of size (steps - 1) x 2. Array contains a position for every step between positions. Every position is given as a vector (x,y).
     positions_arr = np.zeros((steps, 2))
 
     # Set the starting position at first position vector at t=0 (x0,y0) in position array to passed starting_position.
     positions_arr[0] = starting_position
 
-    # Create a velocity array using a numpy array of size (steps) x 2. Array contains a velocity for every step in time. Every velocity is given as a vector (vx,vy).
+    # Create a velocity array using a numpy array of size (steps - 1) x 2. Array contains a velocity for every step between positions. Every velocity is given as a vector (vx,vy).
     # This is NOT used to send velocity commands. Purely to track the velocities that have been commanded from the pilot for data purposes (plotting, etc)
     commanded_velocities_arr = np.zeros((steps - 1, 2))
 
-    # Create a velocity array using a numpy array of size (steps) x 2. Array contains a the FILTERED velocity for every step in time. Every velocity is given as a vector (vx,vy).
+    # Create a velocity array using a numpy array of size (steps - 1) x 2. Array contains a the FILTERED velocity for every step between positions. Every velocity is given as a vector (vx,vy).
     filtered_velocities_arr = np.zeros((steps - 1, 2))
+
+    # Create a time array using a numpy array of shape (steps - 1,). 
+    # Uses dt and duration to create an array with time in seconds for every step between positions during the flight.
+    # Written this way instead of (0, duration, dt) because that way can cause floating point errors, this way uses integers, then just mulitplies them by the float once
+    time_arr = np.arange(0, steps - 1) * dt
 
     # Loop to simulate motion through time. Start at second position since initial position is already given and added to the position array. 
     # Loop as many times as steps requred (calculated above) to reach complete total duration. Starts at index 1.
@@ -199,11 +204,11 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
 
 
     # After flight simulation is finished, it returns the numpy arrays with the simulated flight position and velocity data filled in. 
-    return positions_arr, commanded_velocities_arr, filtered_velocities_arr
+    return positions_arr, commanded_velocities_arr, filtered_velocities_arr, time_arr
 
 
 # PLOT THE SIMULATION DATA:
-def plot(positions, commanded_velocities, filtered_velocities):
+def plot(positions, commanded_velocities, filtered_velocities, time_array):
     """Plot the flight path and the commanded vs filtered velocities.
 
     Draws three panels side by side:
@@ -238,12 +243,9 @@ def plot(positions, commanded_velocities, filtered_velocities):
     axs[0].legend()
 
     # SPEED GRAPHS (X AND Y):
-    # Create array from 0 to how many steps through time the flight data contains
-    t = np.arange(0,len(filtered_velocities))
-
     # Commanded/Filtered Velocity vs Time (x)
-    axs[1].plot(t, commanded_velocities[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
-    axs[1].plot(t, filtered_velocities[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
+    axs[1].plot(time_arr, commanded_velocities[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
+    axs[1].plot(time_arr, filtered_velocities[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
     axs[1].set_title("Commanded/Filtered Velocity Over Time (X)")
     axs[1].set_xlabel("Time [steps]")
     axs[1].set_ylabel("Velocity [m/s]")
@@ -251,8 +253,8 @@ def plot(positions, commanded_velocities, filtered_velocities):
     axs[1].legend()
 
     # Commanded/Filtered Velocity vs Time (y)  
-    axs[2].plot(t, commanded_velocities[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
-    axs[2].plot(t, filtered_velocities[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
+    axs[2].plot(time_arr, commanded_velocities[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
+    axs[2].plot(time_arr, filtered_velocities[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
     axs[2].set_title("Commanded/Filtered Velocity Over Time (Y)")
     axs[2].set_xlabel("Time [steps]")
     axs[2].set_ylabel("Velocity [m/s]")
@@ -262,5 +264,5 @@ def plot(positions, commanded_velocities, filtered_velocities):
 
     plt.show()
 
-positions, commanded_velocities, filtered_velocities = fly(0.1, 5, diagonal, safety_filter)
-plot(positions, commanded_velocities, filtered_velocities)
+positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter)
+plot(positions, commanded_velocities, filtered_velocities, time_arr)
