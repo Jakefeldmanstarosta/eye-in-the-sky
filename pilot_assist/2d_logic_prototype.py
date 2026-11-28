@@ -229,6 +229,8 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr):
             during each step, shape (N - 1, 2), in m/s.
         filtered_velocities (np.ndarray): Velocity actually used after the
             safety filter, shape (N - 1, 2), in m/s.
+        time_arr (np.ndarray): Time in seconds at the start of each step,
+            shape (N - 1,). Used as the x-axis of the velocity panels.
     """
     # Create grid of subplots for drone position and commanded velocity and filtered velocity vs time in the x and y directions.
     fig, axs = plt.subplots(nrows=1, ncols=3, figsize=(19.2,4.8))
