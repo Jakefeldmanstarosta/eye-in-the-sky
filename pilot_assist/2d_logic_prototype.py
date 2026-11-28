@@ -1,23 +1,34 @@
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation
 
-OBSTACLE = np.array([5,3])
-# the threshold for the minimum time allowed to impact in seconds.
-TIME_TO_IMPACT_THRESHOLD = 3
+# CONVENTIONS:
+# All units are given in SI units (m, s, m/s, etc).
+# Coordinate system is flipped from standard cartesian to match drone convention. X-direction is forward, Y-direction is to the right.
 
-# radius around obstacle that drone avoids instead of obstacle. gives buffer in the event it gets too close
+# CONSTANTS:
+# Position of obstacle drone is trying to avoid.
+OBSTACLE = np.array([5,1])
+
+# Radius around obstacle that drone avoids instead of obstacle. Gives buffer in the event the avoidance fails. Drone still won't collide with obstacle.
 SAFETY_BUFFER_DISTANCE = 0.1
 
-# threshold to determine if drone is "in object"
+# Threshold for the minimum time allowed to reach buffer. Drone will adjust velocity to maintain this. 
+# This allows the drone to maintain a safe velocity adn therefore a safe distance from the buffer (which in itself is a safe distance from the obstacle).
+TIME_TO_BUFFER_THRESHOLD = 3
+
+# Threshold to determine if drone is at the same position as the obstacle
+# Checking if distance is 0 isn't good because python can give a really small float instaed of 0. This ensures really small float ~ 0 for this purpose.
 EPSILON_DISTANCE = 1e-6
 
+
+# PILOT FUNCTIONS: 
+# These functions serve as the pilot input. Instead of giving an array of velocity commands, which isn't realistic as pilots give commands in real time,
+# not a preset list of commands, these functions mimick the piilot giving commands in real time. 
 def forward_then_right(time):
     if time < 5:
         velocity = np.array([1,0])
     else:
         velocity = np.array([0,1])
-
     return velocity
 
 def straight(time):
@@ -29,46 +40,7 @@ def diagonal(time):
     return velocity
 
 
-def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
-    """Simulate the flight of the drone using commanded velocities from a pilot.
-
-    Args:
-        dt (float): Length of each time step in seconds.
-        duration (float): Duration of the flight in seconds.
-        pilot (callable): Pilot that takes the current time in seconds and
-            returns a commanded velocity (vx, vy) in m/s.
-        safety_filter (callable): Filter that takes a commanded velocity and
-            the current position, and returns a safe velocity in m/s.
-        starting_position (tuple[float, float]): Starting position (x, y) in
-            metres. Defaults to (0, 0).
-
-    Returns:
-        np.ndarray: Positions of the drone at each time step, shape (N, 2),
-            where N is the number of steps. Each row is (x, y) in metres.
-    """
-
-    # how many steps required to complete the duration at step size dt
-    steps = round((duration / dt) + 1)
-
-    # create a position vector using numpy array of size (steps) x 2. array contains a position for every step in time. every position is given as a vector (x,y)
-    position = np.zeros((steps, 2))
-
-    # set starting position at first position vector at t=0 (x0,y0) in position array
-    position[0] = starting_position
-
-    # loop to simulate motion through time. start at second position since initial position is given. loop as many times as steps forward to reach total duration
-    for step in range(1, steps):      
-        # time at the previous position (the one we're stepping from)
-        elapsed_time = (dt * step) - dt  
-        # set the current position equal to the previous position plus the difference in position in time dt (pos2 = pos1 + dpos = pos1 + vdt).
-        # grabs v from the pilot
-        position[step] = position[step-1] + safety_filter(pilot(elapsed_time), position[step-1]) * dt
-
-    # returns the numpy array with the simulated flight position data 
-    return position
-
-
-
+# SAFETY FILTER:
 def safety_filter(commanded_velocity, position):
     """Limit the commanded velocity so the drone stays out of the safety buffer.
 
@@ -76,7 +48,7 @@ def safety_filter(commanded_velocity, position):
     perpendicular to it. Only the part toward the obstacle is ever changed:
 
     - Outside the buffer: if the time to reach the buffer at the current
-      closing speed is below TIME_TO_IMPACT_THRESHOLD, the closing speed is
+      closing speed is below TIME_TO_BUFFER_THRESHOLD, the closing speed is
       reduced so the time stays at the threshold. This gives a smooth stop
       at the buffer edge.
     - Inside the buffer: the closing speed is set to zero, so the drone
@@ -97,52 +69,114 @@ def safety_filter(commanded_velocity, position):
         np.ndarray: Safe velocity (vx, vy) in m/s, shape (2,). Equal to the
             commanded velocity if no adjustment was needed.
     """
-    # find the displacement vector from the drone to the obstacle
+
+    # DISTANCE CALCULATIONS:
+    # Displacement vector from the drone to the obstacle. Used for both distance and direction.
     d_obstacle = OBSTACLE - position
-    # take the norm of that displacement vector to find the distance
+    # Euclidean distance to obstacle (obtained by taking norm of displacement).
     distance_obstacle = np.linalg.norm(d_obstacle)
-    # in the event that the drone is in the same position as the obstacle (within epsilon of it), let the pilot control the drone to get out of the situation
+    # In the event that the drone is in the same position as the obstacle (within epsilon of it), let the pilot control the drone to get out of the situation. No intervention.
     if distance_obstacle < EPSILON_DISTANCE:
         return commanded_velocity
-    # normalize the displacement vector using the norm just calculated to get the unit vector pointing in the direction of the obstacle
+    # Normalize the displacement vector using the norm just calculated to get the unit vector pointing in the direction of the obstacle.
     d_hat = d_obstacle / distance_obstacle
-    # find the magnitude of velocity parallel to the direction of the obstacle
+
+    # SPEED CALCULATIONS
+    # Find the magnitude of the velocity that is parallel to the direction of the obstacle. This is done using dot product.
     speed_par = np.dot(commanded_velocity, d_hat)
-    # calculate the parallel component of the velocity vector  
+    # Find parallel to obstacle component of velocity. This is done by multiplying the direction vector (magnitude 1) by the parallel speed.
     v_par = d_hat * speed_par
-    # use previous result to find perpendicular component of the velocity vector
+    # Use commanded velocity and parallel velocity to find perpendicular component of the velocity vector.
     v_perp = commanded_velocity - v_par
-    # check if the velocity has component towards the obstacle. if not, do nothing and end the function
+
+    # FUTURE COLLISION CHECK:
+    # Check if the velocity has component towards the obstacle. This is done by checking sign of dot product of commanded velovity and direction to obstacle.
+    # If dot product is <= 0, there is no component of the commanded velocity towards the obstacle, therefore no need to filter.
+    # Returns the commanded velocity unchanged before any further caluclations.
     if speed_par <= 0:
         return commanded_velocity
-    # use distance to a set buffer instead of the object directly, so the drone slows down for a radius around the obstacle giving it a buffer to avoid collisions in the event it doesn't stop before th obstacle
-    distance_buffer = distance_obstacle - SAFETY_BUFFER_DISTANCE
-    # check if the drone is inside the buffer. if so, cut off paralell velocity to the obstacle entirely, until the drone is out
-    if distance_buffer <= 0:
-        # filter the parallel velocity to be 0, only sideways or backwards motion allowed relative to the obstacle
-        filtered_speed_par = 0
-        # create new parallel velocity vector to account for the 0 parallel velocity. this is in the direction to the obstacle
-        filtered_v_par = d_hat * filtered_speed_par
-        # create final new velocity command by adding back the perpindicular component to the filtered parallel component and return it
-        filtered_commanded_velocity = filtered_v_par + v_perp
-        return filtered_commanded_velocity
 
-    # use the parallel velocity to check the time until impact in the parallel direction
-    time_to_impact_parallel = distance_buffer / speed_par
-    # if the tim until impact in the parallel direction is less than 3, filter the speed, if not, do nothing
-    if time_to_impact_parallel < TIME_TO_IMPACT_THRESHOLD:
-        # filter the parallel velocity to make sure time until impact in that direction stays at 3 seconds
-        filtered_speed_par = distance_buffer / TIME_TO_IMPACT_THRESHOLD
-        # create new parallel velocity vector to account for the filtered parallel velocity. this is in the direction to the obstacle
+    # CREATE SAFETY BUFFER:
+    # Create a buffer around the obstacle (of size SAFETY_BUFFER_DISTANCE) and get the distance to it. This creates a safe zone in the event that the drone fails to adjust in time
+    # Instead of colliding with the obstacle, it will enter the safety buffer avoiding collision with the obstacle.
+    distance_buffer = distance_obstacle - SAFETY_BUFFER_DISTANCE
+
+    # INSIDE SAFETY BUFFER CHECK:
+    # Check if the drone is inside the buffer. If so, cut off ALL velocity parallel (as opposed to slowing down) to the obstacle until the drone is outside the buffer.
+    # This avoids the drone getting ANY closer to the obstacle while inside the safety buffer zone.
+    # Done by checking if the distance to the buffer is zero (on the edge) or negative (inside). 
+    # This has already passed the dot product test, so velocity commands directed away from the obect in the buffer are unchanged from preivous check.
+    if distance_buffer <= 0:
+        # If inside the buffer, return ONLY the perpendicular component of the velocity. This way no parallel velocity is sent, and drone avoids collision in this danger zone.
+        return v_perp
+
+    # CHECK TIME TO BUFFER:
+    # Use the parallel velocity to check the time until the drone would reach the buffer in the parallel direction. (t=d/v).
+    time_to_buffer_parallel = distance_buffer / speed_par
+
+    # FILTER VECLOCITY:
+    # If the time until the drone reaches the buffer in the parallel direction is less than the threshold, filter the speed, if not, do nothing (return commanded velocity).
+    if time_to_buffer_parallel < TIME_TO_BUFFER_THRESHOLD:
+        # Reduce the parallel speed to keep time until buffer in parallel direction constant at the threshold. 
+        # This will smoothly and continously slow down the parallel speed while holding the perpendicular speed until object is "avoided". 
+        # v = d/t, with t fixed, so speed falls in proportion to the remaining distance.
+        filtered_speed_par = distance_buffer / TIME_TO_BUFFER_THRESHOLD
+        # Create new parallel velocity vector in the direction of the obstacle to account for the filtered parallel speed.
+        # Done by multiplying the scalar filtered speed by the direction vector (magnitude 1)
         filtered_v_par = d_hat * filtered_speed_par
-        # create final new velocity command by adding back the perpindicular component to the filtered parallel component and return it
+        # Create final new velocity command by adding back the unchanged perpindicular component to the filtered parallel component and return it.
         filtered_commanded_velocity = filtered_v_par + v_perp
         return filtered_commanded_velocity
+    # In the event that all failsafes pass, the drone has a velocity component parallel to the object, 
+    # but is far enough away that the time until it reaches the buffer is greater than the threshold, do nothing and return the unfilitered commanded velocity
     else:
         return commanded_velocity
 
 
+# FLIGHT SIMULATION:
+def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
+    """Simulate the flight of the drone using commanded velocities from a pilot.
 
+    Args:
+        dt (float): Length of each time step in seconds.
+        duration (float): Duration of the flight in seconds.
+        pilot (callable): Pilot that takes the current time in seconds and
+            returns a commanded velocity (vx, vy) in m/s.
+        safety_filter (callable): Filter that takes a commanded velocity and
+            the current position, and returns a safe velocity in m/s.
+        starting_position (tuple[float, float]): Starting position (x, y) in
+            metres. Defaults to (0, 0).
+
+    Returns:
+        np.ndarray: Positions of the drone at each time step, shape (N, 2),
+            where N is the number of steps. Each row is (x, y) in metres.
+    """
+
+    # Calculate number of steps required to complete the duration at step size dt.
+    steps = round((duration / dt) + 1)
+
+    # Create a position vector using a numpy array of size (steps) x 2. Array contains a position for every step in time. Every position is given as a vector (x,y).
+    position = np.zeros((steps, 2))
+
+    # Set the starting position at first position vector at t=0 (x0,y0) in position array to passed starting_position.
+    position[0] = starting_position
+
+    # Loop to simulate motion through time. Start at second position since initial position is already given and added to the position array. 
+    # Loop as many times as steps requred (calculated above) to reach complete total duration. Starts at index 1.
+    for step in range(1, steps):      
+        # Time at the previous position (the point we're stepping from).
+        elapsed_time = (dt * step) - dt  
+        # Gets the commanded velocity from the pilot (in this case the passed pilot function). 
+        # Then takes that commanded velocity and passes it through the passed safety filter function, along with position we are stepping from.
+        # Safety filter returns a filtered velocity (if necessary based on checks inside the safety filter).
+        # Finally sets the current position equal to the previous position plus the difference in position in the time dt (pos2 = pos1 + vdt, v being the filtered velocity returned from safety filter).
+        position[step] = position[step-1] + safety_filter(pilot(elapsed_time), position[step-1]) * dt
+
+    # After flight simulation is finished, it returns the numpy array with the simulated flight position data filled in. 
+    return position
+
+
+# PLOT THE SIMULATION DATA:
 def plot(position):
     """Plot the drone's flight path from above.
 
@@ -154,12 +188,14 @@ def plot(position):
     """
 
     fig, ax = plt.subplots()
-    # slice position array by columns, taking the column of x positions through time and column of y positions through time, and plotting them. 
-    # plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
+    # Slice the position array by columns, taking the column of x positions through time and column of y positions through time, and plotting them against each other.
+    # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
     ax.plot(position[:,1], position[:,0], '-o')
     ax.plot(OBSTACLE[1],OBSTACLE[0], '-o')
+    # Set ratio of axes equal
     ax.axis('equal')
     plt.show()
+
 
 position = fly(0.5, 5, diagonal, safety_filter)
 plot(position)
