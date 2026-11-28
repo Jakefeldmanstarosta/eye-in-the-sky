@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 
 # CONSTANTS:
 # Position of obstacle drone is trying to avoid.
-OBSTACLE = np.array([5,1])
+OBSTACLE = np.array([5,3])
 
 # Radius around obstacle that drone avoids instead of obstacle. Gives buffer in the event the avoidance fails. Drone still won't collide with obstacle.
 SAFETY_BUFFER_DISTANCE = 0.1
@@ -148,32 +148,58 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
             metres. Defaults to (0, 0).
 
     Returns:
-        np.ndarray: Positions of the drone at each time step, shape (N, 2),
-            where N is the number of steps. Each row is (x, y) in metres.
+        tuple: A tuple (positions_arr, commanded_velocities_arr,
+            filtered_velocities_arr):
+            positions_arr (np.ndarray): Position of the drone at each time
+                step, shape (N, 2), where N is the number of steps. Each row
+                is (x, y) in metres.
+            commanded_velocities_arr (np.ndarray): Velocity commanded by the
+                pilot during each step, shape (N - 1, 2), in m/s. Row k is
+                the command used to move from position k to position k + 1.
+            filtered_velocities_arr (np.ndarray): Velocity actually used
+                after the safety filter, shape (N - 1, 2), in m/s. Row k
+                matches row k of commanded_velocities_arr.
     """
 
     # Calculate number of steps required to complete the duration at step size dt.
     steps = round((duration / dt) + 1)
 
     # Create a position vector using a numpy array of size (steps) x 2. Array contains a position for every step in time. Every position is given as a vector (x,y).
-    positions = np.zeros((steps, 2))
+    positions_arr = np.zeros((steps, 2))
 
     # Set the starting position at first position vector at t=0 (x0,y0) in position array to passed starting_position.
-    positions[0] = starting_position
+    positions_arr[0] = starting_position
+
+    # Create a velocity array using a numpy array of size (steps) x 2. Array contains a velocity for every step in time. Every velocity is given as a vector (vx,vy).
+    # This is NOT used to send velocity commands. Purely to track the velocities that have been commanded from the pilot for data purposes (plotting, etc)
+    commanded_velocities_arr = np.zeros((steps - 1, 2))
+
+    # Create a velocity array using a numpy array of size (steps) x 2. Array contains a the FILTERED velocity for every step in time. Every velocity is given as a vector (vx,vy).
+    filtered_velocities_arr = np.zeros((steps - 1, 2))
 
     # Loop to simulate motion through time. Start at second position since initial position is already given and added to the position array. 
     # Loop as many times as steps requred (calculated above) to reach complete total duration. Starts at index 1.
     for step in range(1, steps):      
         # Time at the previous position (the point we're stepping from).
         elapsed_time = (dt * step) - dt  
+
         # Gets the commanded velocity from the pilot (in this case the passed pilot function). 
+        commanded_velocity = pilot(elapsed_time)
+
         # Then takes that commanded velocity and passes it through the passed safety filter function, along with position we are stepping from.
         # Safety filter returns a filtered velocity (if necessary based on checks inside the safety filter).
-        # Finally sets the current position equal to the previous position plus the difference in position in the time dt (pos2 = pos1 + vdt, v being the filtered velocity returned from safety filter).
-        positions[step] = positions[step-1] + safety_filter(pilot(elapsed_time), positions[step-1]) * dt
+        filtered_velocity = safety_filter(commanded_velocity, positions_arr[step-1])
+        
+        # Set the current position equal to the previous position plus the difference in position in the time dt (pos2 = pos1 + vdt, v being the filtered velocity returned from safety filter).
+        positions_arr[step] = positions_arr[step-1] + filtered_velocity * dt
 
-    # After flight simulation is finished, it returns the numpy array with the simulated flight position data filled in. 
-    return positions
+        # Adds the commanded and filtered velocity to the logs to use for graphing.
+        commanded_velocities_arr[step-1] = commanded_velocity
+        filtered_velocities_arr[step-1] = filtered_velocity
+
+
+    # After flight simulation is finished, it returns the numpy arrays with the simulated flight position and velocity data filled in. 
+    return positions_arr, commanded_velocities_arr, filtered_velocities_arr
 
 
 # PLOT THE SIMULATION DATA:
@@ -196,5 +222,7 @@ def plot(position):
     ax.axis('equal')
     plt.show()
 
-position = fly(0.5, 5, diagonal, safety_filter)
-plot(position)
+positions, velocities, filtered_velocities = fly(0.5, 5, diagonal, safety_filter)
+print(velocities)
+print(filtered_velocities)
+plot(positions)
