@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 
 # CONSTANTS:
 # Position of obstacle drone is trying to avoid.
-OBSTACLE = np.array([5,2])
+OBSTACLE = np.array([5,5])
 
 # Radius around obstacle that drone avoids instead of obstacle. Gives buffer in the event the avoidance fails. Drone still won't collide with obstacle.
 SAFETY_BUFFER_DISTANCE = 0.1
@@ -133,8 +133,22 @@ def safety_filter(commanded_velocity, position):
         return commanded_velocity
 
 # DRAW WALLS:
-def draw_wall(start_pos, end_pos):
+def build_wall(start_pos, end_pos):
+    """Build a wall as a row of evenly spaced obstacle points.
 
+    Points are spaced no more than SAFETY_BUFFER_DISTANCE apart, so the
+    buffers around neighbouring points overlap and the drone can't slip
+    between them. Both the start and end positions are included.
+
+    Args:
+        start_pos (np.ndarray): Start of the wall (x, y) in metres,
+            shape (2,).
+        end_pos (np.ndarray): End of the wall (x, y) in metres, shape (2,).
+
+    Returns:
+        np.ndarray: Points along the wall, shape (M, 2), where M is the
+            number of points. Each row is (x, y) in metres.
+    """
     # Calculate the length of the wall by taking the norm of the displacement of the start and end position. Used to calculate the number of points required
     wall_length = np.linalg.norm(end_pos - start_pos)
 
@@ -142,7 +156,7 @@ def draw_wall(start_pos, end_pos):
     # If the points are spaced out two far, and their safety buffers don;t touch, the drone can think it can fly through the 'wall' of points.
     # Distance between points = length of wall / # of gaps between points. # of gaps = # of points - 1. If we want the distance between points to be the safety buffer, we get
     # # of points = (length / safety buffer) + 1. This can result in a decimal so we round up and make an interger to feed into numpy.
-    # The very max distance between points is actually safety buffer * 2, I'm using safety buffer itself as a design choice to eliminate bumps in the 'walls' safety buffer
+    # The very max distance between points is actually safety buffer * 2, I'm using safety buffer itself as a design choice to reduce bumps in the 'walls' safety buffer
     num_of_points = int(np.ceil((wall_length / SAFETY_BUFFER_DISTANCE) + 1))
 
     # Create an array of points from start to end position, with the number of points equal to above calculation.Then return it.
@@ -296,5 +310,5 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
     plt.show()
 
 positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter)
-wall = draw_wall(np.array([5,3]), np.array([10,10]))
+wall = build_wall(np.array([5,2]), np.array([10,10]))
 plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False)
