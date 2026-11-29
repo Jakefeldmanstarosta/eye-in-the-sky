@@ -132,6 +132,23 @@ def safety_filter(commanded_velocity, position):
     else:
         return commanded_velocity
 
+# DRAW WALLS:
+def draw_wall(start_pos, end_pos):
+
+    # Calculate the length of the wall by taking the norm of the displacement of the start and end position. Used to calculate the number of points required
+    wall_length = np.linalg.norm(end_pos - start_pos)
+
+    # Caluclate number of points required so that there is no way the drone can fly bewtween points based on the set safety buffer distance.
+    # If the points are spaced out two far, and their safety buffers don;t touch, the drone can think it can fly through the 'wall' of points.
+    # Distance between points = length of wall / # of gaps between points. # of gaps = # of points - 1. If we want the distance between points to be the safety buffer, we get
+    # # of points = (length / safety buffer) + 1. This can result in a decimal so we round up and make an interger to feed into numpy.
+    # The very max distance between points is actually safety buffer * 2, I'm using safety buffer itself as a design choice to eliminate bumps in the 'walls' safety buffer
+    num_of_points = int(np.ceil((wall_length / SAFETY_BUFFER_DISTANCE) + 1))
+
+    # Create an array of points from start to end position, with the number of points equal to above calculation.Then return it.
+    wall_arr = np.linspace(start_pos, end_pos, num_of_points)
+    return wall_arr
+
 
 # FLIGHT SIMULATION:
 def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
@@ -211,7 +228,7 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
 
 
 # PLOT THE SIMULATION DATA:
-def plot(positions, commanded_velocities, filtered_velocities, time_arr, velocity_graphs):
+def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacle, velocity_graphs):
     """Plot the flight path and the commanded vs filtered velocities.
 
     Draws three panels side by side:
@@ -233,17 +250,19 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, velocit
             shape (N - 1,). Used as the x-axis of the velocity panels.
     """
     # Create grid of subplots for drone position and commanded velocity and filtered velocity vs time in the x and y directions.
-    # If True is passed for velocity_graphs, make room for them, if falsae, only make subplot for the drone position.
+    # If True is passed for velocity_graphs, make room for them, if false, only make subplot for the drone position.
     if velocity_graphs:
         fig, axs = plt.subplots(nrows=1, ncols=3, figsize=(19.2,4.8))
     else:
         fig, axs = plt.subplots(figsize=(6.4,6.4))
         axs = np.atleast_1d(axs).flatten()
 
-    # DRONE POSITION GRAPH:
+    # DRONE POSITION / OBSTACLE GRAPH:
     # Slice the position array by columns, taking the column of x positions through time and column of y positions through time, and plotting them against each other.
     # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
     axs[0].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
+    # Plot wall array in same manner.
+    axs[0].plot(obstacle[:,1],obstacle[:,0], '-o', color='tab:red', label='Obstacle', markersize=10)
     axs[0].plot(OBSTACLE[1],OBSTACLE[0], '-o', color='tab:red', label='Obstacle', markersize=10)
     axs[0].set_title("Drone Position")
     axs[0].set_xlabel("Y Position [m]")
@@ -277,4 +296,5 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, velocit
     plt.show()
 
 positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter)
-plot(positions, commanded_velocities, filtered_velocities, time_arr, False)
+wall = draw_wall(np.array([5,3]), np.array([10,10]))
+plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False)
