@@ -21,6 +21,38 @@ POINT_SPACING = (SAFETY_BUFFER_DISTANCE / 4)
 EPSILON_DISTANCE = 1e-6
 
 
+# BUILD WALLS:
+def build_wall(start_pos, end_pos):
+    """Build a wall as a row of evenly spaced obstacle points.
+
+    Points are spaced no more than SAFETY_BUFFER_DISTANCE apart, so the
+    buffers around neighbouring points overlap and the drone can't slip
+    between them. Both the start and end positions are included.
+
+    Args:
+        start_pos (np.ndarray): Start of the wall (x, y) in metres,
+            shape (2,).
+        end_pos (np.ndarray): End of the wall (x, y) in metres, shape (2,).
+
+    Returns:
+        np.ndarray: Points along the wall, shape (M, 2), where M is the
+            number of points. Each row is (x, y) in metres.
+    """
+    # Calculate the length of the wall by taking the norm of the displacement of the start and end position. Used to calculate the number of points required
+    wall_length = np.linalg.norm(end_pos - start_pos)
+    # Calculate number of points required so that there is no way the drone can fly bewtween points based on the set safety buffer distance.
+    # If the points are spaced out too far, and their safety buffers don't touch, the drone can think it can fly through the 'wall' of points.
+    # Distance between points = length of wall / # of gaps between points. # of gaps = # of points - 1. If we want the distance between points to be constant, we get
+    # # of points = (length / distance between points) + 1. This can result in a decimal so we round up and make an integer to feed into numpy.
+    # The very max distance between points is actually safety buffer * 2, at this size the safety radiuses touch at a single point. This is a constant set globally
+    # At safety buffer / 2, the circular buffer zones are very apparent, the drone oscillates around them. The more points we put the smoother the motion. 
+    num_of_points = int(np.ceil((wall_length / (POINT_SPACING) + 1)))
+
+    # Create an array of points from start to end position, with the number of points equal to above calculation.Then return it.
+    wall_arr = np.linspace(start_pos, end_pos, num_of_points)
+    return wall_arr
+
+
 # PILOT FUNCTIONS: 
 # These functions serve as the pilot input. Instead of giving an array of velocity commands, which isn't realistic as pilots give commands in real time,
 # not a preset list of commands, these functions mimick the piilot giving commands in real time. 
@@ -140,38 +172,7 @@ def safety_filter(commanded_velocity, position, obstacle):
     # but is far enough away that the time until it reaches the buffer is greater than the threshold, do nothing and return the unfilitered commanded velocity
     else:
         return commanded_velocity
-
-# BUILD WALLS:
-def build_wall(start_pos, end_pos):
-    """Build a wall as a row of evenly spaced obstacle points.
-
-    Points are spaced no more than SAFETY_BUFFER_DISTANCE apart, so the
-    buffers around neighbouring points overlap and the drone can't slip
-    between them. Both the start and end positions are included.
-
-    Args:
-        start_pos (np.ndarray): Start of the wall (x, y) in metres,
-            shape (2,).
-        end_pos (np.ndarray): End of the wall (x, y) in metres, shape (2,).
-
-    Returns:
-        np.ndarray: Points along the wall, shape (M, 2), where M is the
-            number of points. Each row is (x, y) in metres.
-    """
-    # Calculate the length of the wall by taking the norm of the displacement of the start and end position. Used to calculate the number of points required
-    wall_length = np.linalg.norm(end_pos - start_pos)
-    # Calculate number of points required so that there is no way the drone can fly bewtween points based on the set safety buffer distance.
-    # If the points are spaced out too far, and their safety buffers don't touch, the drone can think it can fly through the 'wall' of points.
-    # Distance between points = length of wall / # of gaps between points. # of gaps = # of points - 1. If we want the distance between points to be constant, we get
-    # # of points = (length / distance between points) + 1. This can result in a decimal so we round up and make an integer to feed into numpy.
-    # The very max distance between points is actually safety buffer * 2, at this size the safety radiuses touch at a single point. This is a constant set globally
-    # At safety buffer / 2, the circular buffer zones are very apparent, the drone oscillates around them. The more points we put the smoother the motion. 
-    num_of_points = int(np.ceil((wall_length / (POINT_SPACING) + 1)))
-
-    # Create an array of points from start to end position, with the number of points equal to above calculation.Then return it.
-    wall_arr = np.linspace(start_pos, end_pos, num_of_points)
-    return wall_arr
-
+    
 
 # FLIGHT SIMULATION:
 def fly(dt, duration, pilot, safety_filter, obstacle, starting_position=(0,0)):
@@ -320,3 +321,8 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
 wall = build_wall(np.array([5,-2]), np.array([8,10]))
 positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 15, diagonal, safety_filter, wall)
 plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False)
+
+# THIS CODE PRDOUCES AN ERROR BECAUSE IT STILL READS THE EARLIER POINT ALLOWING IT TO FLY RIGHT THROUGH THE SPACE. NEED TO BE FIXED WHEN DRONE LOOKS AT WALLS AS A WHOLE
+'''wall = build_wall(np.array([0.1,-2]), np.array([0.1,5]))
+positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter, wall)
+plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False)'''
