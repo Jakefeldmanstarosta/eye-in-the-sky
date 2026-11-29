@@ -211,7 +211,7 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
 
 
 # PLOT THE SIMULATION DATA:
-def plot(positions, commanded_velocities, filtered_velocities, time_arr):
+def plot(positions, commanded_velocities, filtered_velocities, time_arr, velocity_graphs):
     """Plot the flight path and the commanded vs filtered velocities.
 
     Draws three panels side by side:
@@ -233,7 +233,12 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr):
             shape (N - 1,). Used as the x-axis of the velocity panels.
     """
     # Create grid of subplots for drone position and commanded velocity and filtered velocity vs time in the x and y directions.
-    fig, axs = plt.subplots(nrows=1, ncols=3, figsize=(19.2,4.8))
+    # If True is passed for velocity_graphs, make room for them, if falsae, only make subplot for the drone position.
+    if velocity_graphs:
+        fig, axs = plt.subplots(nrows=1, ncols=3, figsize=(19.2,4.8))
+    else:
+        fig, axs = plt.subplots(figsize=(6.4,6.4))
+        axs = np.atleast_1d(axs).flatten()
 
     # DRONE POSITION GRAPH:
     # Slice the position array by columns, taking the column of x positions through time and column of y positions through time, and plotting them against each other.
@@ -248,26 +253,28 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr):
     axs[0].legend()
 
     # SPEED GRAPHS (X AND Y):
-    # Commanded/Filtered Velocity vs Time (x)
-    axs[1].plot(time_arr, commanded_velocities[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
-    axs[1].plot(time_arr, filtered_velocities[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
-    axs[1].set_title("Commanded/Filtered Velocity Over Time (X)")
-    axs[1].set_xlabel("Time [s]")
-    axs[1].set_ylabel("Velocity [m/s]")
-    axs[1].grid(True)
-    axs[1].legend()
+    # If True is passed for velocity_graphs, plot the velocity data, if False, don't.
+    if velocity_graphs:
+        # Commanded/Filtered Velocity vs Time (x)
+        axs[1].plot(time_arr, commanded_velocities[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
+        axs[1].plot(time_arr, filtered_velocities[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
+        axs[1].set_title("Commanded/Filtered Velocity Over Time (X)")
+        axs[1].set_xlabel("Time [s]")
+        axs[1].set_ylabel("Velocity [m/s]")
+        axs[1].grid(True)
+        axs[1].legend()
 
-    # Commanded/Filtered Velocity vs Time (y)  
-    axs[2].plot(time_arr, commanded_velocities[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
-    axs[2].plot(time_arr, filtered_velocities[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
-    axs[2].set_title("Commanded/Filtered Velocity Over Time (Y)")
-    axs[2].set_xlabel("Time [s]")
-    axs[2].set_ylabel("Velocity [m/s]")
-    axs[2].grid(True)
-    axs[2].sharey(axs[1])
-    axs[2].legend()
+        # Commanded/Filtered Velocity vs Time (y)  
+        axs[2].plot(time_arr, commanded_velocities[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
+        axs[2].plot(time_arr, filtered_velocities[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
+        axs[2].set_title("Commanded/Filtered Velocity Over Time (Y)")
+        axs[2].set_xlabel("Time [s]")
+        axs[2].set_ylabel("Velocity [m/s]")
+        axs[2].grid(True)
+        axs[2].sharey(axs[1])
+        axs[2].legend()
 
     plt.show()
 
 positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter)
-plot(positions, commanded_velocities, filtered_velocities, time_arr)
+plot(positions, commanded_velocities, filtered_velocities, time_arr, False)
