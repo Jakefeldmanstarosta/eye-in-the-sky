@@ -6,11 +6,8 @@ import matplotlib.pyplot as plt
 # Coordinate system is flipped from standard cartesian to match drone convention. X-direction is forward, Y-direction is to the right.
 
 # CONSTANTS:
-# Position of obstacle drone is trying to avoid.
-OBSTACLE = np.array([5,5])
-
 # Radius around obstacle that drone avoids instead of obstacle. Gives buffer in the event the avoidance fails. Drone still won't collide with obstacle.
-SAFETY_BUFFER_DISTANCE = 0.1
+SAFETY_BUFFER_DISTANCE = 1
 
 # Threshold for the minimum time allowed to reach buffer. Drone will adjust velocity to maintain this. 
 # This allows the drone to maintain a safe velocity adn therefore a safe distance from the buffer (which in itself is a safe distance from the obstacle).
@@ -41,7 +38,7 @@ def diagonal(time):
 
 
 # SAFETY FILTER:
-def safety_filter(commanded_velocity, position):
+def safety_filter(commanded_velocity, position, obstacle):
     """Limit the commanded velocity so the drone stays out of the safety buffer.
 
     Splits the commanded velocity into a part toward the obstacle and a part
@@ -70,9 +67,18 @@ def safety_filter(commanded_velocity, position):
             commanded velocity if no adjustment was needed.
     """
 
+    # FIND CLOSEST OBSTACLE POINT:
+    # Array of displacement vectors from the drone to all points on the obstacle.
+    d_obstacle_arr = obstacle - position
+    # Array of the distances of all vectors from d_obstacle_arr. (axis=-1 gives an array of norms of the vectors in the array, not a norm of the entire array)
+    distance_obstacle_arr = np.linalg.norm(d_obstacle_arr, axis=-1)
+    # Find the index of the smallest distance to an obstacle point. That will be the closest point and the one the drone will act on
+    min_index = np.argmin(distance_obstacle_arr)
+
+
     # DISTANCE CALCULATIONS:
-    # Displacement vector from the drone to the obstacle. Used for both distance and direction.
-    d_obstacle = OBSTACLE - position
+    # Displacement vector from the drone to the nearest obstacle point obtained from the smallest element of the array of displacement vectors. Used for both distance and direction.
+    d_obstacle = d_obstacle_arr[min_index]
     # Euclidean distance to obstacle (obtained by taking norm of displacement).
     distance_obstacle = np.linalg.norm(d_obstacle)
     # In the event that the drone is in the same position as the obstacle (within epsilon of it), let the pilot control the drone to get out of the situation. No intervention.
@@ -165,7 +171,7 @@ def build_wall(start_pos, end_pos):
 
 
 # FLIGHT SIMULATION:
-def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
+def fly(dt, duration, pilot, safety_filter, obstacle, starting_position=(0,0)):
     """Simulate the flight of the drone using commanded velocities from a pilot.
 
     Args:
@@ -227,7 +233,7 @@ def fly(dt, duration, pilot, safety_filter, starting_position=(0,0)):
 
         # Then takes that commanded velocity and passes it through the passed safety filter function, along with position we are stepping from.
         # Safety filter returns a filtered velocity (if necessary based on checks inside the safety filter).
-        filtered_velocity = safety_filter(commanded_velocity, positions_arr[step-1])
+        filtered_velocity = safety_filter(commanded_velocity, positions_arr[step-1], obstacle)
         
         # Set the current position equal to the previous position plus the difference in position in the time dt (pos2 = pos1 + vdt, v being the filtered velocity returned from safety filter).
         positions_arr[step] = positions_arr[step-1] + filtered_velocity * dt
@@ -276,8 +282,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
     # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
     axs[0].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
     # Plot wall array in same manner.
-    axs[0].plot(obstacle[:,1],obstacle[:,0], '-o', color='tab:red', label='Obstacle', markersize=10)
-    axs[0].plot(OBSTACLE[1],OBSTACLE[0], '-o', color='tab:red', label='Obstacle', markersize=10)
+    axs[0].plot(obstacle[:,1],obstacle[:,0], color='tab:red', label='Obstacle', linewidth=5)
     axs[0].set_title("Drone Position")
     axs[0].set_xlabel("Y Position [m]")
     axs[0].set_ylabel("X Position [m]")
@@ -309,6 +314,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
 
     plt.show()
 
-positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter)
-wall = build_wall(np.array([5,2]), np.array([10,10]))
+wall = build_wall(np.array([5,-2]), np.array([8,10]))
+positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 15, diagonal, safety_filter, wall)
+print(positions)
 plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False)
