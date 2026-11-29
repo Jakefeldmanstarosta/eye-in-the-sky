@@ -13,6 +13,9 @@ SAFETY_BUFFER_DISTANCE = 1
 # This allows the drone to maintain a safe velocity adn therefore a safe distance from the buffer (which in itself is a safe distance from the obstacle).
 TIME_TO_BUFFER_THRESHOLD = 3
 
+# Distance between points when drawing walls. 
+POINT_SPACING = (SAFETY_BUFFER_DISTANCE / 4)
+
 # Threshold to determine if drone is at the same position as the obstacle
 # Checking if distance is 0 isn't good because python can give a really small float instaed of 0. This ensures really small float ~ 0 for this purpose.
 EPSILON_DISTANCE = 1e-6
@@ -138,7 +141,7 @@ def safety_filter(commanded_velocity, position, obstacle):
     else:
         return commanded_velocity
 
-# DRAW WALLS:
+# BUILD WALLS:
 def build_wall(start_pos, end_pos):
     """Build a wall as a row of evenly spaced obstacle points.
 
@@ -157,13 +160,13 @@ def build_wall(start_pos, end_pos):
     """
     # Calculate the length of the wall by taking the norm of the displacement of the start and end position. Used to calculate the number of points required
     wall_length = np.linalg.norm(end_pos - start_pos)
-
-    # Caluclate number of points required so that there is no way the drone can fly bewtween points based on the set safety buffer distance.
-    # If the points are spaced out two far, and their safety buffers don;t touch, the drone can think it can fly through the 'wall' of points.
-    # Distance between points = length of wall / # of gaps between points. # of gaps = # of points - 1. If we want the distance between points to be the safety buffer, we get
-    # # of points = (length / safety buffer) + 1. This can result in a decimal so we round up and make an interger to feed into numpy.
-    # The very max distance between points is actually safety buffer * 2, I'm using safety buffer itself as a design choice to reduce bumps in the 'walls' safety buffer
-    num_of_points = int(np.ceil((wall_length / SAFETY_BUFFER_DISTANCE) + 1))
+    # Calculate number of points required so that there is no way the drone can fly bewtween points based on the set safety buffer distance.
+    # If the points are spaced out too far, and their safety buffers don't touch, the drone can think it can fly through the 'wall' of points.
+    # Distance between points = length of wall / # of gaps between points. # of gaps = # of points - 1. If we want the distance between points to be constant, we get
+    # # of points = (length / distance between points) + 1. This can result in a decimal so we round up and make an integer to feed into numpy.
+    # The very max distance between points is actually safety buffer * 2, at this size the safety radiuses touch at a single point. This is a constant set globally
+    # At safety buffer / 2, the circular buffer zones are very apparent, the drone oscillates around them. The more points we put the smoother the motion. 
+    num_of_points = int(np.ceil((wall_length / (POINT_SPACING) + 1)))
 
     # Create an array of points from start to end position, with the number of points equal to above calculation.Then return it.
     wall_arr = np.linspace(start_pos, end_pos, num_of_points)
@@ -282,7 +285,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
     # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
     axs[0].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
     # Plot wall array in same manner.
-    axs[0].plot(obstacle[:,1],obstacle[:,0], color='tab:red', label='Obstacle', linewidth=5)
+    axs[0].plot(obstacle[:,1],obstacle[:,0], '-o', color='tab:red', label='Obstacle', markersize=3, linewidth=2)
     axs[0].set_title("Drone Position")
     axs[0].set_xlabel("Y Position [m]")
     axs[0].set_ylabel("X Position [m]")
@@ -316,5 +319,4 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
 
 wall = build_wall(np.array([5,-2]), np.array([8,10]))
 positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 15, diagonal, safety_filter, wall)
-print(positions)
 plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False)
