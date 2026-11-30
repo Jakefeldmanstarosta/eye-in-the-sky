@@ -116,10 +116,10 @@ def safety_filter(commanded_velocity, position, obstacle):
     # True for outside the object, and False in the event the drone is at the same position (or within EPSILON_DISTANCE) of each point.
     # The points the drone is inside are then removed from the above arrays and any further calculations. This is a design choice. Instead of throwing away the entire filter, it just
     # ignores the point the drone is currently in, giving control to the pilot to get out of the situation, while keeping in mind all other points to avoid making the situation worse.
-    oustide_object = distance_obstacle_arr > EPSILON_DISTANCE
+    outside_object = distance_obstacle_arr > EPSILON_DISTANCE
     # Only keeps elements that outside_object array said were True.
-    d_obstacle_arr = d_obstacle_arr[oustide_object]
-    distance_obstacle_arr = distance_obstacle_arr[oustide_object]
+    d_obstacle_arr = d_obstacle_arr[outside_object]
+    distance_obstacle_arr = distance_obstacle_arr[outside_object]
     # Array of normalized displacement vectors using the norms just calculated to get the unit vectors pointing in the directions of each point on the obstacle.
     # Increase array distance_obstacle_arr from (x,) to (x,1), so that division is allowed to happen.
     d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]
@@ -363,11 +363,11 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
 
     plt.show()
 
-wall = build_wall(np.array([5,-3]), np.array([5,2]))
+wall = build_wall(np.array([5,-2]), np.array([5,2]))
 positions, commanded_velocities, filtered_velocities, time_arr = fly(.1, 5, diagonal, safety_filter, wall)
 plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, True)
 
-# THIS CODE PRDOUCES AN ERROR BECAUSE IT STILL READS THE EARLIER POINT ALLOWING IT TO FLY RIGHT THROUGH THE SPACE. NEED TO BE FIXED WHEN DRONE LOOKS AT WALLS AS A WHOLE
+# THIS CODE PRODUCED AN ERROR IN STAGE 3, FIXED IN STAGE 4, GOOD FOR PAPER
 '''wall = build_wall(np.array([0.1,-2]), np.array([0.1,5]))
 positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter, wall)
 plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False)'''
