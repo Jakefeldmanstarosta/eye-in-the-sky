@@ -20,6 +20,9 @@ POINT_SPACING = (SAFETY_BUFFER_DISTANCE / 4)
 # Checking if distance is 0 isn't good because python can give a really small float instaed of 0. This ensures really small float ~ 0 for this purpose.
 EPSILON_DISTANCE = 1e-6
 
+# Tolerance for safety filter. When setting the speed to the max allowed speed towards a certain point flaot, sometimes the float comes out slightly higher than the original float. We need some tolerance
+EPSILON_ALLOWED_SPEED = 1e-6
+
 
 # BUILD WALLS:
 def build_wall(start_pos, end_pos):
@@ -64,56 +67,123 @@ def forward_then_right(time):
     return velocity
 
 def straight(time):
-    velocity = np.array([1,0])
+    velocity = np.array([2,0])
     return velocity
 
 def diagonal(time):
     velocity = np.array([2,1])
     return velocity
 
-
 # SAFETY FILTER:
 def safety_filter(commanded_velocity, position, obstacle):
-    """Limit the commanded velocity so the drone stays out of the safety buffer.
+    """Limit the commanded velocity so the drone stays out of every safety buffer.
 
-    Splits the commanded velocity into a part toward the obstacle and a part
-    perpendicular to it. Only the part toward the obstacle is ever changed:
+    Each obstacle point sets a limit on how fast the drone may move toward
+    it: (distance to its buffer) / TIME_TO_BUFFER_THRESHOLD, and never below
+    zero. Inside a point's buffer the limit is zero, so the drone cannot get
+    any closer to it (freeze); sideways and backwards motion are allowed.
 
-    - Outside the buffer: if the time to reach the buffer at the current
-      closing speed is below TIME_TO_BUFFER_THRESHOLD, the closing speed is
-      reduced so the time stays at the threshold. This gives a smooth stop
-      at the buffer edge.
-    - Inside the buffer: the closing speed is set to zero, so the drone
-      cannot get closer. Sideways and backwards motion are still allowed.
+    Starting from the commanded velocity, the most-violated limit is fixed
+    by removing the excess speed toward that point, then every point is
+    checked again. This repeats until no limit is exceeded. Only motion
+    toward obstacle points is ever reduced, so the result is never faster
+    than the command. If no safe velocity is found within the pass limit,
+    zero velocity is returned, which satisfies every limit.
 
-    Commands moving sideways or away from the obstacle pass through
-    unchanged. If the drone is within EPSILON_DISTANCE of the obstacle, the
-    command is passed through, since the direction to it is undefined.
-    Uses the global OBSTACLE position.
+    Points within EPSILON_DISTANCE of the drone are skipped, since the
+    direction to them is undefined.
 
     Args:
         commanded_velocity (np.ndarray): Velocity (vx, vy) commanded by the
             pilot in m/s, shape (2,).
         position (np.ndarray): Current drone position (x, y) in metres,
             shape (2,).
+        obstacle (np.ndarray): Obstacle points, shape (M, 2). Each row is
+            (x, y) in metres.
 
     Returns:
         np.ndarray: Safe velocity (vx, vy) in m/s, shape (2,). Equal to the
             commanded velocity if no adjustment was needed.
     """
 
-    # FIND CLOSEST OBSTACLE POINT:
-    # Array of displacement vectors from the drone to all points on the obstacle.
+
+
+
+    # MULTIPLE OBJECT VERSION:
+    # DISTANCE CALCULATIONS:
+    # Array of displacement vectors from the drone to each point on the obstacle.
     d_obstacle_arr = obstacle - position
-    # Array of the distances of all vectors from d_obstacle_arr. (axis=-1 gives an array of norms of the vectors in the array, not a norm of the entire array)
+    # Array of the euclidean distances from drone to each point on the obstacle, obtained from from displacement vector arrayd_obstacle_arr. 
+    # Obtained by taking the norm of each displacement vector (axis=-1 gives an array of norms of the vectors in the array, not a norm of the entire array).
     distance_obstacle_arr = np.linalg.norm(d_obstacle_arr, axis=-1)
-    # Find the index of the smallest distance to an obstacle point. That will be the closest point and the one the drone will act on
-    min_index = np.argmin(distance_obstacle_arr)
+
+    keep = distance_obstacle_arr > EPSILON_DISTANCE
+    d_obstacle_arr = d_obstacle_arr[keep]
+    distance_obstacle_arr = distance_obstacle_arr[keep]
+ 
+    # Array of normalized displacement vectors using the norms just calculated to get the unit vectors pointing in the directions of each point on the obstacle.
+    d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]
+
+    # SPEEDS CALCULATIONS:
+    # Array of magnitudes of the velocities parallel to the direction of each point on the obstacle. 
+    # This is obtained for a single point by taking the dot product of the commanded velocity and direction of the obstacle unit vector.
+    # With an array (matrix) of direction vectors (each row is a direction to a point) we can do matrix-vector multiplication to essentially do dot product on each row vector in the matrix.
+    # We do matrix-vector mulitplication of the direction vector array and the commanded velocity to get an array with each element corresponding to the parallel speed towards each point.
+    speed_par_arr = d_hat_arr @ commanded_velocity
+
+    # FUTURE COLLISION CHECK:
+    # Check if the velocity has a component towards any of the points on the obstacle. This is done by checking the sign of the dot products (speed_par_arr).
+    # If all points have parallel speed <= 0, there is no component of the commanded velocity towards any of the points on the obstacle, therefore no need to filter.
+    # Returns the commanded velocity unchanged before any further calculations.
+    if np.all(speed_par_arr <= 0):
+        return commanded_velocity
+
+
+
+    # CREATE SAFETY BUFFERS:
+    # Create a buffer around every pooint on the obstacle (of size SAFETY_BUFFER_DISTANCE) and get the distances to each one. This creates a safe zone in the event that the drone fails to adjust in time
+    # Instead of colliding with the obstacle, it will enter the safety buffer in the even of failure avoiding collision with the obstacle.        
+    distance_buffer_arr = distance_obstacle_arr - SAFETY_BUFFER_DISTANCE
+
+    # FILTER VECLOCITY:
+    # We have to do caluclations on all points regardless of if the time to buffer. 
+    # This is because after velcoty gets adjusted, these points need to be checked again as a previosuly safe point could no longer be safe
+
+    # Reduce the parallel speed to keep time until buffer in parallel direction constant at the threshold. 
+    # This will smoothly and continously slow down the parallel speed while holding the perpendicular speed until object is "avoided". 
+    # v = d/t, with t fixed, so speed falls in proportion to the remaining distance.
+
+    # neagtive only if inside buffer, if negative, return 0 as max allowed speed towards it
+    allowed_speed_par_arr = np.maximum(0, distance_buffer_arr / TIME_TO_BUFFER_THRESHOLD)
+
+    filtered_commanded_velocity = commanded_velocity.copy()
+    num_of_loops = 0
+    while (speed_par_arr > allowed_speed_par_arr + EPSILON_ALLOWED_SPEED).any():
+        # runs when any of the speeds are greater than what they are allowed
+        diff_speed_vs_allowed = speed_par_arr - allowed_speed_par_arr
+        # slow down parallel component by the largest element here. thats the largest difference
+        greatest_diff_index = np.argmax(diff_speed_vs_allowed)
+
+        # RESULT OF PRINT STATEMENT DEBUGGING: IT DOES IN FACT SLOW DOWN VELOCTY TOWARDS THE POINT AT GREATEST_DIFF_INDEX AND RETURNS A PROPERLY FILTERED VELOCITY
+        speed_par = speed_par_arr[greatest_diff_index]
+        v_par = d_hat_arr[greatest_diff_index] * speed_par
+        v_perp = filtered_commanded_velocity - v_par
+     
+        filtered_speed_par = allowed_speed_par_arr[greatest_diff_index]
+        filtered_v_par = d_hat_arr[greatest_diff_index] * filtered_speed_par
+
+        filtered_commanded_velocity = filtered_v_par + v_perp
+
+        speed_par_arr = d_hat_arr @ filtered_commanded_velocity
+        num_of_loops += 1
+        if num_of_loops > 100:
+            return np.array([0,0])
+    return filtered_commanded_velocity    
 
 
     # DISTANCE CALCULATIONS:
     # Displacement vector from the drone to the nearest obstacle point obtained from the smallest element of the array of displacement vectors. Used for both distance and direction.
-    d_obstacle = d_obstacle_arr[min_index]
+    d_obstacle = d_obstacle_arr[1]
     # Euclidean distance to obstacle (obtained by taking norm of displacement).
     distance_obstacle = np.linalg.norm(d_obstacle)
     # In the event that the drone is in the same position as the obstacle (within epsilon of it), let the pilot control the drone to get out of the situation. No intervention.
@@ -131,7 +201,7 @@ def safety_filter(commanded_velocity, position, obstacle):
     v_perp = commanded_velocity - v_par
 
     # FUTURE COLLISION CHECK:
-    # Check if the velocity has component towards the obstacle. This is done by checking sign of dot product of commanded velovity and direction to obstacle.
+    # Check if the velocity has component towards the obstacle. This is done by checking sign of dot product of commanded velocity and direction to obstacle.
     # If dot product is <= 0, there is no component of the commanded velocity towards the obstacle, therefore no need to filter.
     # Returns the commanded velocity unchanged before any further caluclations.
     if speed_par <= 0:
@@ -318,8 +388,8 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
 
     plt.show()
 
-wall = build_wall(np.array([5,-2]), np.array([8,10]))
-positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 15, diagonal, safety_filter, wall)
+wall = build_wall(np.array([5,-3]), np.array([5,2]))
+positions, commanded_velocities, filtered_velocities, time_arr = fly(.5, 5, diagonal, safety_filter, wall)
 plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False)
 
 # THIS CODE PRDOUCES AN ERROR BECAUSE IT STILL READS THE EARLIER POINT ALLOWING IT TO FLY RIGHT THROUGH THE SPACE. NEED TO BE FIXED WHEN DRONE LOOKS AT WALLS AS A WHOLE
