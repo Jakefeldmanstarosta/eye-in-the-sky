@@ -1,6 +1,5 @@
 import numpy as np
 import matplotlib.pyplot as plt
-# TODO Chagne all we's to just no personal pronouns
 
 # CONVENTIONS:
 # All units are given in SI units (m, s, m/s, etc).
@@ -21,7 +20,7 @@ POINT_SPACING = (SAFETY_BUFFER_DISTANCE / 4)
 # Checking if distance is 0 isn't good because python can give a really small float instaed of 0. This ensures really small float ~ 0 for this purpose.
 EPSILON_DISTANCE = 1e-6
 
-# Tolerance for safety filter. When setting the speed to the max allowed speed towards a certain point flaot, sometimes the float comes out slightly higher than the original float. We need some tolerance
+# Tolerance for safety filter. When setting the speed to the max allowed speed towards a certain point flaot, sometimes the float comes out slightly higher than the original float. Some tolerance is required
 EPSILON_ALLOWED_SPEED = 1e-6
 
 
@@ -46,10 +45,10 @@ def build_wall(start_pos, end_pos):
     wall_length = np.linalg.norm(end_pos - start_pos)
     # Calculate number of points required so that there is no way the drone can fly bewtween points based on the set safety buffer distance.
     # If the points are spaced out too far, and their safety buffers don't touch, the drone can think it can fly through the 'wall' of points.
-    # Distance between points = length of wall / # of gaps between points. # of gaps = # of points - 1. If we want the distance between points to be constant, we get
-    # # of points = (length / distance between points) + 1. This can result in a decimal so we round up and make an integer to feed into numpy.
+    # Distance between points = length of wall / # of gaps between points. # of gaps = # of points - 1. If the distance between points is to be constant, the formula is;
+    # # of points = (length / distance between points) + 1. This can result in a decimal so it gets rounded up and made an integer to feed into numpy.
     # The very max distance between points is actually safety buffer * 2, at this size the safety radiuses touch at a single point. This is a constant set globally
-    # At safety buffer / 2, the circular buffer zones are very apparent, the drone oscillates around them. The more points we put the smoother the motion. 
+    # At safety buffer / 2, the circular buffer zones are very apparent, the drone oscillates around them. The more points created the smoother the motion. 
     num_of_points = int(np.ceil((wall_length / (POINT_SPACING) + 1)))
 
     # Create an array of points from start to end position, with the number of points equal to above calculation.Then return it.
@@ -75,7 +74,6 @@ def diagonal(time):
     velocity = np.array([2,1])
     return velocity
 
-# TODO Clean up and write comments. go through one mor time and completely understand your code. do it with the iPad. Then do stage 5 and 6
 # SAFETY FILTER:
 def safety_filter(commanded_velocity, position, obstacle):
     """Limit the commanded velocity so the drone stays out of every safety buffer.
@@ -116,8 +114,8 @@ def safety_filter(commanded_velocity, position, obstacle):
     distance_obstacle_arr = np.linalg.norm(d_obstacle_arr, axis=-1)
     # Check if object is outside all the points. Returns an array of booleans, one element for each point on the obstacles.
     # True for outside the object, and False in the event the drone is at the same position (or within EPSILON_DISTANCE) of each point.
-    # We then remove the points the drone is inside from the above arrayas and any further calculations. This is a design choice. Instead of throwing away the entire filter, we just
-    # ignore the point the drone is currently in, giving control to the pilot to get out of the situation, while keeping in mind all other points to avoid making the situation worse.
+    # The points the drone is inside are then removed from the above arrays and any further calculations. This is a design choice. Instead of throwing away the entire filter, it just
+    # ignores the point the drone is currently in, giving control to the pilot to get out of the situation, while keeping in mind all other points to avoid making the situation worse.
     oustide_object = distance_obstacle_arr > EPSILON_DISTANCE
     # Only keeps elements that outside_object array said were True.
     d_obstacle_arr = d_obstacle_arr[oustide_object]
@@ -129,8 +127,8 @@ def safety_filter(commanded_velocity, position, obstacle):
     # PARALLEL SPEED CALCULATIONS:
     # Array of magnitudes of the velocities parallel to the direction of each point on the obstacle. 
     # This is obtained for a single point by taking the dot product of the commanded velocity and direction of the obstacle unit vector.
-    # With an array (matrix) of direction vectors (each row is a direction to a point) we can do matrix-vector multiplication to essentially do dot product on each row vector in the matrix.
-    # We do matrix-vector mulitplication of the direction vector array and the commanded velocity to get an array with each element corresponding to the parallel speed towards each point.
+    # With an array (matrix) of direction vectors (each row is a direction to a point), matrix-vector multiplication essentially does dot product on each row vector in the matrix.
+    # Matrix-vector mulitplication of the direction vector array and the commanded velocity is done to get an array with each element corresponding to the parallel speed towards each point.
     speed_par_arr = d_hat_arr @ commanded_velocity
 
     # FUTURE COLLISION CHECK:
@@ -144,15 +142,15 @@ def safety_filter(commanded_velocity, position, obstacle):
     # CREATE SAFETY BUFFERS:
     # Create a buffer around every point on the obstacle (of size SAFETY_BUFFER_DISTANCE) and get the distances to each one. This creates a safe zone in the event that the drone fails to adjust in time
     # Instead of colliding with the obstacle, it will enter the safety buffer in the even of failure avoiding collision with the obstacle.
-    # We will now use this array in calculations instead of the array of distances directly to the point.       
+    # This array will now be used in calculations instead of the array of distances directly to the point.       
     distance_buffer_arr = distance_obstacle_arr - SAFETY_BUFFER_DISTANCE
 
     # FILTER VECLOCITY:
-    # Orignally when we only considered one point at a time (closest point) we considered the point ONLY IF it was within some threshold of time until it reaches the buffer.
-    # Now that we consider all points at once, we have to do caluclations on all points regardless of the time to buffer. 
+    # Orignally when only one point was considered at a time (closest point), the point was considered ONLY IF it was within some threshold of time until it reaches the buffer.
+    # Now that all points are considered at once, caluclations have to be done on all points regardless of the time to buffer. 
     # This is because after the velocity gets adjusted by the filter, these points need to be checked again as a previosuly safe point could no longer be safe.
 
-    # We now create an array of maximum allowed parallel speeds towards each buffer to ensure that the time until the drone would reach that buffer using only the parallel velocity stays under the threshold.
+    # Create an array of maximum allowed parallel speeds towards each buffer to ensure that the time until the drone would reach that buffer using only the parallel velocity stays under the threshold.
     # The allowed speed is calculated using v = d/t, d being the constant threshold, and d being the distance to the buffer for each point.
     # In the event that the drone ends up inside one of the buffers, its necessary to cut of ALL parallel speed towards it, and only allow perpendicular or opposite motion relative to it.
     # If the drone is inside the buffer, and is moving towards the obstacle, the parallel speed towards the buffer which is calculated here will be negative. In the event the parallel speed is negative,
@@ -176,7 +174,7 @@ def safety_filter(commanded_velocity, position, obstacle):
         # Starts by getting an array of this differences between the actual speed and the allowed speed. 
         # This is used to identify the elements of actual and allowed corresponding to the same point with the greatest difference, which the opitmizer will adjust the velocity to satisfy first.
         # If the largest difference isn't first satisfied, it will always have to adjust more than once since that will always need satisfying.
-        # If we start by doing the largest difference first hopefully that is enough to satisfy all points and we only need to loop once. 
+        # If it starts by doing the largest difference first hopefully that is enough to satisfy all points and it only need to loop once. 
         diff_speed_vs_allowed = speed_par_arr - allowed_speed_par_arr
     
         # Argmax function returns the index of the elements in actual vs allowed speed arrays corresponding to the same point with the greatest difference.
@@ -282,7 +280,7 @@ def fly(dt, duration, pilot, safety_filter, obstacle, starting_position=(0,0)):
         # Gets the commanded velocity from the pilot (in this case the passed pilot function). 
         commanded_velocity = pilot(elapsed_time)
 
-        # Then takes that commanded velocity and passes it through the passed safety filter function, along with position we are stepping from.
+        # Then takes that commanded velocity and passes it through the passed safety filter function, along with the position being stepped from.
         # Safety filter returns a filtered velocity (if necessary based on checks inside the safety filter).
         filtered_velocity = safety_filter(commanded_velocity, positions_arr[step-1], obstacle)
         
