@@ -23,7 +23,7 @@ EPSILON_DISTANCE = 1e-6
 # Tolerance for safety filter. When setting the speed to the max allowed speed towards a certain point flaot, sometimes the float comes out slightly higher than the original float. Some tolerance is required
 EPSILON_ALLOWED_SPEED = 1e-6
 
-
+# OBSTACLE FUNCTIONS:
 # BUILD WALLS:
 def build_wall(start_pos, end_pos):
     """Build a wall as a row of evenly spaced obstacle points.
@@ -54,6 +54,38 @@ def build_wall(start_pos, end_pos):
     # Create an array of points from start to end position, with the number of points equal to above calculation.Then return it.
     wall_arr = np.linspace(start_pos, end_pos, num_of_points)
     return wall_arr
+
+# BUILD BOX:
+def build_box(corner1, corner2, corner3, corner4):
+    """Build a four-sided obstacle (box) as a set of evenly spaced points.
+
+    The corners must be given in order around the box, either clockwise or
+    counter-clockwise, so that each corner shares a side with the next.
+    A wall is built between each consecutive pair of corners, and from the
+    last corner back to the first to close the shape. Corner points appear
+    twice (once at the end of one wall and once at the start of the next),
+    which does not affect the safety filter.
+
+    Args:
+        corner1 (np.ndarray): First corner (x, y) in metres, shape (2,).
+        corner2 (np.ndarray): Second corner (x, y) in metres, shape (2,).
+        corner3 (np.ndarray): Third corner (x, y) in metres, shape (2,).
+        corner4 (np.ndarray): Fourth corner (x, y) in metres, shape (2,).
+
+    Returns:
+        np.ndarray: Points around the perimeter of the box, shape (M, 2),
+            where M is the total number of points. Each row is (x, y) in
+            metres, ordered around the perimeter.
+    """
+    # Create each side of the box as a wall using the build_wall() function, using the corners as start and end positions.
+    side_1_arr = build_wall(corner1, corner2)
+    side_2_arr = build_wall(corner2, corner3)
+    side_3_arr = build_wall(corner3, corner4)
+    side_4_arr = build_wall(corner4, corner1)
+
+    # Combine all the side arrays into one box array.
+    box_arr = np.concatenate((side_1_arr, side_2_arr, side_3_arr, side_4_arr))
+    return box_arr
 
 
 # PILOT FUNCTIONS: 
@@ -291,7 +323,6 @@ def fly(dt, duration, pilot, safety_filter, obstacle, starting_position=(0,0)):
         commanded_velocities_arr[step-1] = commanded_velocity
         filtered_velocities_arr[step-1] = filtered_velocity
 
-
     # After flight simulation is finished, it returns the numpy arrays with the simulated flight position and velocity data filled in. 
     return positions_arr, commanded_velocities_arr, filtered_velocities_arr, time_arr
 
@@ -364,9 +395,9 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
     plt.show()
 
 wall = build_wall(np.array([5,-2]), np.array([5,2]))
-positions, commanded_velocities, filtered_velocities, time_arr = fly(.1, 5, diagonal, safety_filter, wall)
-plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, True)
-
+box = build_box(np.array([8,-6]), np.array([13,-1]), np.array([9,3]), np.array([4,-2]))
+positions, commanded_velocities, filtered_velocities, time_arr = fly(.1, 10, diagonal, safety_filter, box)
+plot(positions, commanded_velocities, filtered_velocities, time_arr, box, True)
 # THIS CODE PRODUCED AN ERROR IN STAGE 3, FIXED IN STAGE 4, GOOD FOR PAPER
 '''wall = build_wall(np.array([0.1,-2]), np.array([0.1,5]))
 positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter, wall)
