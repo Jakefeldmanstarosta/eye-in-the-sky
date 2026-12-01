@@ -251,8 +251,36 @@ def safety_filter(commanded_velocity, position, obstacle):
     # If all failsafes passed, and the optimizer finished running successfully, return the filtered_commanded_velocity the optimizer found.
     return filtered_commanded_velocity        
 
+# REALISM FUNCTIONS:
+def add_noise(obstacle, std_dev, rng):
+    """Simulate sensor noise by adding random offsets to obstacle points.
+
+    Each coordinate of each point gets an independent offset drawn from a
+    normal distribution with mean 0 and standard deviation std_dev. Call
+    this once per time step with the same generator, so each step gets
+    fresh noise while the whole run stays repeatable from the seed.
+    A std_dev of 0 returns the points unchanged.
+
+    Args:
+        obstacle (np.ndarray): True obstacle points, shape (M, 2). Each
+            row is (x, y) in metres.
+        std_dev (float): Standard deviation of the noise in metres.
+        rng (np.random.Generator): Random number generator to draw the
+            noise from. Created once per run, not inside this function.
+
+    Returns:
+        np.ndarray: Noisy obstacle points, shape (M, 2), in metres.
+    """
+    # Create array of same shape as the obstacle of offsets to simulate noise.
+    noise = rng.normal(loc=0, scale=std_dev, size=obstacle.shape)
+    # Add the offsets to all points on the obstacle to simulate a noisy obstacle and return it
+    noisy_obstacle = obstacle + noise
+
+    return noisy_obstacle
+
+
 # FLIGHT SIMULATION:
-def fly(dt, duration, pilot, safety_filter, obstacle, starting_position=(0,0)):
+def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, starting_position=(0,0)):
     """Simulate the flight of the drone using commanded velocities from a pilot.
 
     Args:
@@ -296,12 +324,24 @@ def fly(dt, duration, pilot, safety_filter, obstacle, starting_position=(0,0)):
     commanded_velocities_arr = np.zeros((steps - 1, 2))
 
     # Create a velocity array using a numpy array of size (steps - 1) x 2. Array contains a the FILTERED velocity for every step between positions. Every velocity is given as a vector (vx,vy).
+    # This is NOT used to send velocity commands. Purely to track the velocities that have been filtered and sent to the drone for data purposes (plotting, etc).
     filtered_velocities_arr = np.zeros((steps - 1, 2))
 
     # Create a time array using a numpy array of shape (steps - 1,). 
     # Uses dt and duration to create an array with time in seconds for every step between positions during the flight.
     # Written this way instead of (0, duration, dt) because that way can cause floating point errors, this way uses integers, then just mulitplies them by the float once
+    # This is used for graphing and data purposes. 
     time_arr = np.arange(0, steps - 1) * dt
+
+    # Create an rng with a set seed to use for the noise function. Created outside the loop so that the same rng is created every run. 
+    # Every iteration of the loop will get different noise, but every run will have the same noise at each time step.
+    # Created outside the noise function so that the same noise doesn't get called every iteration since it would recreate the same rng every loop.
+    rng = np.random.default_rng(seed=7)
+
+    # Create a noisy_obstacle array using numpy of size (steps - 1) x (obstacle.shape). This is a 3D array, each element is an array of position vectors for each of the points on the noisy obstacle.
+    # There is an element for each step in time.
+    # This is used for graphing and data purposes.
+    noisy_obstacle_arr = np.zeros((steps - 1, *obstacle.shape))
 
     # Loop to simulate motion through time. Start at second position since initial position is already given and added to the position array. 
     # Loop as many times as steps requred (calculated above) to reach complete total duration. Starts at index 1.
@@ -312,19 +352,23 @@ def fly(dt, duration, pilot, safety_filter, obstacle, starting_position=(0,0)):
         # Gets the commanded velocity from the pilot (in this case the passed pilot function). 
         commanded_velocity = pilot(elapsed_time)
 
-        # Then takes that commanded velocity and passes it through the passed safety filter function, along with the position being stepped from.
+        # Pass the obstacle array through the noise function to create an array of obstacles with noise, along with the noise_level set when the function is called and the rng created above.
+        noisy_obstacle = add_noise(obstacle, noise_level, rng)
+
+        # Then takes that commanded velocity and passes it through the passed safety filter function, along with the position being stepped from and the full array of noisy obstacles from above.
         # Safety filter returns a filtered velocity (if necessary based on checks inside the safety filter).
-        filtered_velocity = safety_filter(commanded_velocity, positions_arr[step-1], obstacle)
+        filtered_velocity = safety_filter(commanded_velocity, positions_arr[step-1], noisy_obstacle)
         
         # Set the current position equal to the previous position plus the difference in position in the time dt (pos2 = pos1 + vdt, v being the filtered velocity returned from safety filter).
         positions_arr[step] = positions_arr[step-1] + filtered_velocity * dt
 
-        # Adds the commanded and filtered velocity to the logs to use for graphing.
+        # Adds the commanded and filtered velocity along with filtered obstacle points to the logs to use for graphing.
         commanded_velocities_arr[step-1] = commanded_velocity
         filtered_velocities_arr[step-1] = filtered_velocity
+        noisy_obstacle_arr[step-1] = noisy_obstacle
 
     # After flight simulation is finished, it returns the numpy arrays with the simulated flight position and velocity data filled in. 
-    return positions_arr, commanded_velocities_arr, filtered_velocities_arr, time_arr
+    return positions_arr, commanded_velocities_arr, filtered_velocities_arr, time_arr, noisy_obstacle_arr
 
 
 # PLOT THE SIMULATION DATA:
@@ -362,7 +406,9 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
     # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
     axs[0].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
     # Plot wall array in same manner.
-    axs[0].plot(obstacle[:,1],obstacle[:,0], '-o', color='tab:red', label='Obstacle', markersize=3, linewidth=2)
+    # Reshape the raw noisy obstacle data to an arraay of position vectors
+    flattened_obstacle_arr = obstacle.reshape(-1,2)
+    axs[0].plot(flattened_obstacle_arr[:,1],flattened_obstacle_arr[:,0], 'o', color='tab:red', label='Obstacle', markersize=1, linewidth=2, alpha=0.1)
     axs[0].set_title("Drone Position")
     axs[0].set_xlabel("Y Position [m]")
     axs[0].set_ylabel("X Position [m]")
@@ -394,10 +440,14 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
 
     plt.show()
 
-wall = build_wall(np.array([5,-2]), np.array([5,2]))
-box = build_box(np.array([8,-6]), np.array([13,-1]), np.array([9,3]), np.array([4,-2]))
-positions, commanded_velocities, filtered_velocities, time_arr = fly(.1, 10, diagonal, safety_filter, box)
-plot(positions, commanded_velocities, filtered_velocities, time_arr, box, True)
+
+box = build_box(np.array([8,-3]), np.array([13,2]), np.array([9,6]), np.array([4,1]))
+
+positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array = fly(.1, 15, diagonal, safety_filter, box, 0.1)
+
+plot(positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, True)
+
+
 # THIS CODE PRODUCED AN ERROR IN STAGE 3, FIXED IN STAGE 4, GOOD FOR PAPER
 '''wall = build_wall(np.array([0.1,-2]), np.array([0.1,5]))
 positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter, wall)
