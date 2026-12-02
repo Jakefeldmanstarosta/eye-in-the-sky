@@ -601,7 +601,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
     # Create grid of subplots for drone position and commanded velocity and filtered velocity vs time in the x and y directions.
     # If True is passed for velocity_graphs, make room for them, if false, only make subplot for the drone position.
     if velocity_graphs:
-        fig, axs = plt.subplots(nrows=1, ncols=4, figsize=(25.6, 4.8))
+        fig, axs = plt.subplots(nrows=2, ncols=2, figsize=(10, 10))
     else:
         fig, axs = plt.subplots(figsize=(6.4,6.4))
         axs = np.atleast_1d(axs).flatten()
@@ -609,62 +609,68 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
     # DRONE POSITION / OBSTACLE GRAPH (REALITY):
     # Slice the position array by columns, taking the column of x positions through time and column of y positions through time, and plotting them against each other.
     # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
-    axs[0].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
+    axs[0,0].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
     # Plot wall array in same manner.
-    axs[0].plot(real_obstacle[:,1],real_obstacle[:,0], '-o', color='tab:red', label='Obstacle', markersize=3, linewidth=2)    
-    axs[0].set_title("Drone Position")
-    axs[0].set_xlabel("Y Position [m]")
-    axs[0].set_ylabel("X Position [m]")
-    axs[0].axis('equal')
-    axs[0].grid(True)
-    axs[0].legend()
+    axs[0,0].plot(real_obstacle[:,1],real_obstacle[:,0], '-', color='tab:red', label='Obstacle', linewidth=5)    
+    axs[0,0].set_title("Drone Position")
+    axs[0,0].set_xlabel("Y Position [m]")
+    axs[0,0].set_ylabel("X Position [m]")
+    axs[0,0].axis('equal')
+    axs[0,0].grid(True)
+    axs[0,0].legend()
 
     # DRONE POSITION / OBSTACLE GRAPH (WHAT THE DRONE SEES):
     # Slice the position array by columns, taking the column of x positions through time and column of y positions through time, and plotting them against each other.
     # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
-    axs[1].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
+    axs[0,1].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
     # Plot wall array in same manner.
     # Create an array for the obstacle only containing points that were in the drones fov during flight. This uses the noisy obstacle array
     # and the boolean mask passed into this function. The array only keeps elements that the mask shows True for.
     fov_obstacle = noisy_obstacle[mask]
     # Plot the points in the fov.
-    axs[1].plot(fov_obstacle[:,1],fov_obstacle[:,0], 'o', color='tab:red', label='Seen Obstacle Points', markersize=1, alpha=0.1)
+    axs[0,1].plot(fov_obstacle[:,1],fov_obstacle[:,0], 'o', color='tab:red', label='Seen Obstacle Points', markersize=1, alpha=0.3)
+    # Add a line of the real obstacleto show true vs seen
+    axs[0,1].plot(real_obstacle[:,1],real_obstacle[:,0], '-', color='#000000', label='Real Obstacle', linewidth=1)    
 
     # Check if True was passed for unseen_points, and if so, plot the unseen points by taking the inverse of the mask, and plotting those points.
     # True and False get swapped, so all points it did see become False, and all points it did not see become True. Plot these in grey.
     # If False was passed for unseen_points, don't plot this
     if unseen_points:
         unseen_fov_obstacle = noisy_obstacle[~mask]
-        axs[1].plot(unseen_fov_obstacle[:,1],unseen_fov_obstacle[:,0], 'o', color='tab:grey', label='Unseen Obstacle Points', markersize=1, linewidth=2, alpha=0.1)
+        axs[0,1].plot(unseen_fov_obstacle[:,1],unseen_fov_obstacle[:,0], 'o', color='tab:grey', label='Unseen Obstacle Points', markersize=1, linewidth=2, alpha=0.1)
 
-    axs[1].set_title("Drone Position")
-    axs[1].set_xlabel("Y Position [m]")
-    axs[1].set_ylabel("X Position [m]")
-    axs[1].axis('equal')
-    axs[1].grid(True)
-    axs[1].legend()
+    axs[0,1].set_title("What The Drone Sees")
+    axs[0,1].set_xlabel("Y Position [m]")
+    axs[0,1].set_ylabel("X Position [m]")
+    axs[0,1].axis('equal')
+    axs[0,1].grid(True)
+    # Change the legend images to have regular alpha for the red and grey dots
+    legend = axs[0,1].legend()
+    for item in legend.legend_handles:
+        item.set_alpha(1)
+
 
     # SPEED GRAPHS (X AND Y):
     # If True is passed for velocity_graphs, plot the velocity data, if False, don't.
     if velocity_graphs:
         # Commanded/Filtered Velocity vs Time (x)
-        axs[2].plot(time_arr, commanded_velocities[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
-        axs[2].plot(time_arr, filtered_velocities[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
-        axs[2].set_title("Commanded/Filtered Velocity Over Time (X)")
-        axs[2].set_xlabel("Time [s]")
-        axs[2].set_ylabel("Velocity [m/s]")
-        axs[2].grid(True)
-        axs[2].legend()
+        axs[1,0].plot(time_arr, commanded_velocities[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
+        axs[1,0].plot(time_arr, filtered_velocities[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
+        axs[1,0].set_title("Commanded/Filtered Velocity Over Time (X)")
+        axs[1,0].set_xlabel("Time [s]")
+        axs[1,0].set_ylabel("Velocity [m/s]")
+        axs[1,0].grid(True)
+        axs[1,0].legend()
 
         # Commanded/Filtered Velocity vs Time (y)  
-        axs[3].plot(time_arr, commanded_velocities[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
-        axs[3].plot(time_arr, filtered_velocities[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
-        axs[3].set_title("Commanded/Filtered Velocity Over Time (Y)")
-        axs[3].set_xlabel("Time [s]")
-        axs[3].set_ylabel("Velocity [m/s]")
-        axs[3].grid(True)
-        axs[3].sharey(axs[2])
-        axs[3].legend()
+        axs[1,1].plot(time_arr, commanded_velocities[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
+        axs[1,1].plot(time_arr, filtered_velocities[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
+        axs[1,1].set_title("Commanded/Filtered Velocity Over Time (Y)")
+        axs[1,1].set_xlabel("Time [s]")
+        axs[1,1].set_ylabel("Velocity [m/s]")
+        axs[1,1].grid(True)
+        axs[1,1].sharey(axs[1,0])
+        axs[1,1].legend()
 
     plt.show()
 
