@@ -91,6 +91,7 @@ def build_box(corner1, corner2, corner3, corner4):
     box_arr = np.concatenate((side_1_arr, side_2_arr, side_3_arr, side_4_arr))
     return box_arr
 
+# BUILD POLYGON
 def polygon(*points):
     """Build a closed polygon obstacle from any number of corner points.
 
@@ -123,7 +124,6 @@ def polygon(*points):
     return polygon_arr
 
 
-
 # PILOT FUNCTIONS: 
 # These functions serve as the pilot input. Instead of giving an array of velocity commands, which isn't realistic as pilots give commands in real time,
 # not a preset list of commands, these functions mimick the piilot giving commands in real time. 
@@ -142,6 +142,33 @@ def diagonal(time):
     velocity = np.array([2,1])
     return velocity
 
+
+# COMPUTE DISTANCES:
+def get_distances(obstacle, position):
+    """Compute the displacement and distance from the drone to each obstacle point.
+
+    The displacement vectors are returned as well as the distances, so
+    callers can normalize them into unit directions when they need to,
+    after any checks for points too close to the drone.
+
+    Args:
+        obstacle (np.ndarray): Obstacle points, shape (M, 2). Each row is
+            (x, y) in metres.
+        position (np.ndarray): Drone position (x, y) in metres, shape (2,).
+
+    Returns:
+        tuple: A tuple (d_obstacle_arr, distance_obstacle_arr):
+            d_obstacle_arr (np.ndarray): Displacement vectors from the
+                drone to each point, shape (M, 2), in metres.
+            distance_obstacle_arr (np.ndarray): Euclidean distance from
+                the drone to each point, shape (M,), in metres.
+    """
+    # Array of displacement vectors from the drone to each point on the obstacle.
+    d_obstacle_arr = obstacle - position
+    # Array of the euclidean distances from drone to each point on the obstacle, obtained from from displacement vector array_obstacle_arr. 
+    # Obtained by taking the norm of each displacement vector (axis=-1 gives an array of norms of the vectors in the displacement array, without it it gives a norm of the entire array).
+    distance_obstacle_arr = np.linalg.norm(d_obstacle_arr, axis=-1)
+    return d_obstacle_arr, distance_obstacle_arr
 
 # REALISM FUNCTIONS:
 def add_noise(obstacle, std_dev, rng):
@@ -203,11 +230,8 @@ def add_fov(obstacle, position, camera_direction, fov_angle, fov_range):
         np.ndarray: Boolean mask of shape (M,). True where the point is
             visible, False where it is not.
     """
-    # Array of displacement vectors from the drone to each point on the obstacle.
-    d_obstacle_arr = obstacle - position
-    # Array of the euclidean distances from drone to each point on the obstacle, obtained from from displacement vector array_obstacle_arr. 
-    # Obtained by taking the norm of each displacement vector (axis=-1 gives an array of norms of the vectors in the displacement array, without it it gives a norm of the entire array).
-    distance_obstacle_arr = np.linalg.norm(d_obstacle_arr, axis=-1)
+    # Array of displacement vectors and euclidean distances from the drone to each point on the obstacle. Uses get_distance function
+    d_obstacle_arr, distance_obstacle_arr = get_distances(obstacle, position)
 
     # Checks to see if fov angle is less than 360. If it is greater than or equal to 360, the default value, it stops caring about angle entirely, and only filters by range.
     # Allowing a 360 to be passed can result in situation where the threshold becomes cos(180) = -1. dot product could come out slighlty lower at -1.00...01. 
@@ -331,11 +355,8 @@ def safety_filter(commanded_velocity, position, obstacle):
     """
 
     # DISTANCE CALCULATIONS:
-    # Array of displacement vectors from the drone to each point on the obstacle.
-    d_obstacle_arr = obstacle - position
-    # Array of the euclidean distances from drone to each point on the obstacle, obtained from from displacement vector array_obstacle_arr. 
-    # Obtained by taking the norm of each displacement vector (axis=-1 gives an array of norms of the vectors in the displacement array, without it it gives a norm of the entire array).
-    distance_obstacle_arr = np.linalg.norm(d_obstacle_arr, axis=-1)
+    # Array of displacement vectors and euclidean distances from the drone to each point on the obstacle. Uses get_distance function
+    d_obstacle_arr, distance_obstacle_arr = get_distances(obstacle, position)
     # Check if object is outside all the points. Returns a boolean mask, one element for each point on the obstacles.
     # True for outside the object, and False in the event the drone is at the same position (or within EPSILON_DISTANCE) of each point.
     # The points the drone is inside are then removed from the above arrays and any further calculations. This is a design choice. Instead of throwing away the entire filter, it just
@@ -729,4 +750,5 @@ plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False
     could even find the numbers at which things start to break down, and then say that our goal was to beat these numbers in terms of delay, noise, fov, when programming the real thing
     or designing hardware. Test those all with different buffer distance and time until buffer thresholds. the bigger these are the less in control the pilot feels, but the smaller they are,
     the riskier the safety function becomes as noise delay increase and fov narrows. All cases to show with graphs.
+    Not having Occlusion is a known limitation, however the effects of poitns behind objects is usually none anyway, so it matters very little.
 '''
