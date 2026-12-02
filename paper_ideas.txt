@@ -10,3 +10,6 @@ plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False
     the riskier the safety function becomes as noise delay increase and fov narrows. All cases to show with graphs.
     Not having Occlusion is a known limitation, however the effects of poitns behind objects is usually none anyway, so it matters very little.
 '''
+
+when printing influence points at the end of the loop in safety filter, you find that most of the tim eonly a isngle point has an effect, so the multipoint matters at onyl certain times like corners, or times where
+the drone woul dhave phased through due to not beign far enough from the current point but still moving away form it, other point wouldnt have acted and [hase] through would happen

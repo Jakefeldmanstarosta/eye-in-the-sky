@@ -315,6 +315,10 @@ def add_delay(positions_arr, obstacle_log, mask_log, delay_steps, step):
     from there. The drone itself still moves from its real, current
     position, so the filter acts on slightly out-of-date relative distances.
 
+    The visibility mask used to select the points is returned as well, so
+    the caller can map anything the filter computes per point (such as the
+    influence mask) back onto the full set of obstacle points.
+
     The delayed index is clamped at 0, so for the first delay_steps steps
     (before that much history exists) the first snapshot is used, as if
     the drone had been hovering at its starting position. Clamping also
@@ -334,11 +338,15 @@ def add_delay(positions_arr, obstacle_log, mask_log, delay_steps, step):
         step (int): Current loop step, starting at 1.
 
     Returns:
-        tuple: A tuple (delayed_position, delayed_visible_points):
+        tuple: A tuple (delayed_position, delayed_visible_points,
+            delayed_mask):
             delayed_position (np.ndarray): Drone position at the delayed
                 step, shape (2,), in metres.
             delayed_visible_points (np.ndarray): Obstacle readings that
-                were visible at the delayed step, shape (K, 2), in metres.
+                were visible at the delayed step, shape (K, 2), in metres,
+                where K is the number of True entries in delayed_mask.
+            delayed_mask (np.ndarray): Visibility mask used to select
+                those points, shape (M,).
     """
     # Calculate the delayed index to use based on delay_steps argument, and the fact that steps starts at 1, not 0 (hence step - 1 to start at the first element in the logs).
     delay_index = (step - 1) - delay_steps
@@ -353,7 +361,7 @@ def add_delay(positions_arr, obstacle_log, mask_log, delay_steps, step):
     # The delayed mask array contains True or False values whether the point was in the fov or not. The mask is then used to filter out the points that were not in the fov
     delayed_fov_obstacle_arr = delayed_obstacle_arr[delayed_mask_arr]
     # Ultimately the delayed position and delayed obstacle array only containing points in the drones fov are returned
-    return delayed_position, delayed_fov_obstacle_arr
+    return delayed_position, delayed_fov_obstacle_arr, delayed_mask_arr
 
 
 # SAFETY FILTER:
@@ -372,22 +380,34 @@ def safety_filter(commanded_velocity, position, obstacle):
     than the command. If no safe velocity is found within the pass limit,
     zero velocity is returned, which satisfies every limit.
 
+    Also returns an influence mask marking the points that shaped the
+    result: those whose limit the final velocity sits on (speed toward
+    the point >= allowed - EPSILON_ALLOWED_SPEED). Removing any of these
+    points would change the result; removing any other point would not.
+    Points that were violated by the command but fixed for free when
+    another point was fixed are not marked. The mask is all False when no
+    adjustment was needed, and also when the pass limit was hit.
+
     Points within EPSILON_DISTANCE of the drone are skipped, since the
-    direction to them is undefined.
+    direction to them is undefined; they are never marked as influential.
 
     Args:
         commanded_velocity (np.ndarray): Velocity (vx, vy) commanded by the
             pilot in m/s, shape (2,).
         position (np.ndarray): Current drone position (x, y) in metres,
             shape (2,).
-        obstacle (np.ndarray): Obstacle points, shape (M, 2). Each row is
+        obstacle (np.ndarray): Obstacle points, shape (K, 2). Each row is
             (x, y) in metres.
 
     Returns:
-        np.ndarray: Safe velocity (vx, vy) in m/s, shape (2,). Equal to the
-            commanded velocity if no adjustment was needed.
+        tuple: A tuple (safe_velocity, influence_mask):
+            safe_velocity (np.ndarray): Safe velocity (vx, vy) in m/s,
+                shape (2,). Equal to the commanded velocity if no
+                adjustment was needed.
+            influence_mask (np.ndarray): Boolean mask of shape (K,), one
+                entry per point received. True where the point's limit
+                shaped the safe velocity.
     """
-
     # DISTANCE CALCULATIONS:
     # Array of displacement vectors and euclidean distances from the drone to each point on the obstacle. Uses get_distance function.
     d_obstacle_arr, distance_obstacle_arr = get_distances(obstacle, position)
@@ -414,8 +434,9 @@ def safety_filter(commanded_velocity, position, obstacle):
     # Check if the velocity has a component towards any of the points on the obstacle. This is done by checking the sign of the dot products (each element in speed_par_arr).
     # If parallel speed towards all points are <= 0, there is no component of the commanded velocity towards any of the points on the obstacle, therefore no need to filter.
     # Returns the commanded velocity unchanged before any further calculations.
+    # Also return a boolean mask of all False showing which points had effect on the drone. Used to plot which points had effect. All False since none did. Bigger explination on this under the loop.
     if np.all(speed_par_arr <= 0):
-        return commanded_velocity
+        return commanded_velocity, np.zeros(obstacle.shape[0], dtype=bool)
 
     # IF THERE IS SOME COMPONENT OF VELOCITY TOWARDS A POINT:
     # CREATE SAFETY BUFFERS:
@@ -443,7 +464,7 @@ def safety_filter(commanded_velocity, position, obstacle):
 
     # Start by setting filtered_commanded_velocity to the original commanded velcoity. (.copy() is used so that changing the filtered velocity doesn't accidently change the commanded velocity.
     filtered_commanded_velocity = commanded_velocity.copy()
-    # Create a counter for number of loops the optimizer has gone through. This is used to stop the loop from running 'forever' in the event it can't find an optimal solution.
+    # Create a counter for number of loops the solver has gone through. This is used to stop the loop from running 'forever' in the event it can't find an optimal solution.
     num_of_loops = 0
     # The loop checks if all elements in the parallel speed array are greater than the respective elements in the max allowed speeds array.
     # If there are speeds greater than the maximum they are allowed for their respective point, the loop will continue running until all speeds towards all points obey the maximum allowed.
@@ -491,12 +512,28 @@ def safety_filter(commanded_velocity, position, obstacle):
         # In the event that the loop has iterated over 100 times, the function simply returns zero velocity.
         # This is done to avoid the loop going on forever in the event it can't find a solution that satisfies all rules.
         # Returning zero velocity allows the pilot to change the velocity command on their own instead of stalling forever or giving a suboptimal command.
+        # Also return a boolean mask of all False showing which points had effect on the drone. Used to plot which points had effect. All False since none did. Bigger explination on this below.
         num_of_loops += 1
         if num_of_loops > 100:
-            return np.array([0,0])
+            return np.array([0,0]), np.zeros(obstacle.shape[0], dtype=bool)
 
-    # If all failsafes passed, and the optimizer finished running successfully, return the filtered_commanded_velocity the optimizer found.
-    return filtered_commanded_velocity        
+    # The plot needs to show beyond which points the drone just saw, but also which points had an actual effect on the drones velocity.
+    # Create boolean mask of points that the speed is at (within some tolerance) the max allowed. The solver sets the speed to the max allowed speed if the point was causing an issue.
+    # This means all points that had effect on what the drone did have speeds at (within some tolerance) their max allowed speed.
+    influence_point_mask_fov = speed_par_arr >= allowed_speed_par_arr - EPSILON_ALLOWED_SPEED
+
+    # The above mask only has size of points that are actually in the fov. If we want the mask to contain all obstacle points, and it still shows true for only the ones that effected the drone, 
+    # we can create an array the size of the full obstacle list, and then put the mask true values back into the correct places in the full list.
+    # Create mask of size all obstacle points regardless of fov, set all to False initially.
+    influence_point_mask_full = np.zeros(obstacle.shape[0], dtype=bool)
+
+    # This takes the values given in the shorter fov, and puts them back into the full mask of all points, but keeping their positions where they should go.
+    # outside_object is the only mask that kept track of al points before the fov filter, so its used.
+    # This now creates a mask of all points in the obstacle, only showing true for the ones that effected the drone.
+    influence_point_mask_full[outside_object] = influence_point_mask_fov 
+    
+    # If all failsafes passed, and the solver finished running successfully, return the filtered_commanded_velocity the aolver found, along with the mask of points that had influence on the drone, size of all points.
+    return filtered_commanded_velocity, influence_point_mask_full    
 
 
 # FLIGHT SIMULATION:
@@ -544,7 +581,7 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, growth_rate
     Returns:
         tuple: A tuple (positions_arr, commanded_velocities_log,
             filtered_velocities_log, time_arr, noisy_obstacle_log,
-            fov_mask_log):
+            fov_mask_log, influence_mask_log):
             positions_arr (np.ndarray): Position of the drone at each time
                 step, shape (N, 2), where N is the number of steps, in
                 metres.
@@ -562,6 +599,10 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, growth_rate
                 (N - 1, M, 2), in metres.
             fov_mask_log (np.ndarray): Visibility mask at each step,
                 shape (N - 1, M). True where the point was visible.
+            influence_mask_log (np.ndarray): Influence mask at each step,
+                shape (N - 1, M). True where the point's limit shaped the
+                filtered velocity. Points that were not visible to the
+                filter are always False.
     """
     # Calculate number of steps required to complete the duration at step size dt.
     steps = round((duration / dt) + 1)
@@ -602,6 +643,13 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, growth_rate
     # More on this in the add fov function.
     # This is used for plotting and delay.
     fov_mask_log = np.zeros((steps - 1, obstacle.shape[0]), dtype=bool)
+
+    # Create an influence mask log using numpy of size (steps - 1) x (obstacle.shape[0]). Each element is a mask of True or False representing whether a point had influence on the drone's velocity or not.
+    # A mask is created every step in time (iteration of the loop) as the influencing points are constantly changing. This holds a mask for each step in time.
+    # This way there is a log for every drone position of which obstacle points influenced or didn't influence the drone.
+    # More on this in the safety filter function.
+    # This is used only for plotting purposes, to see which points had effect on the drones velocity.
+    influence_mask_log = np.zeros((steps - 1, obstacle.shape[0]), dtype=bool)
 
     # Set default direction the drone faces before the loop. In the event velocity is zero it uses the previous velocity to set direction. 
     # If velocity is zero at t = 0, there is no previous, so it will resort to this.
@@ -644,37 +692,47 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, growth_rate
         # Takes the obstacle log, and the fov mask log, indexes both at the same point in time, and uses the boolean mask to filter out the points from the noise obstacle array 
         # that are not in the fov, and keep the ones that are. These delayed values then get passed into the safety filter to simulate delay. 
         # If delay is set at 0, no delay will be added, simply returns current position and current obstacle array by using current mask and noisy obstacle array.
-        delayed_position, delayed_fov_noisy_obstacle_arr = add_delay(positions_arr, noisy_obstacle_log, fov_mask_log, delay_steps, step)
+        delayed_position, delayed_fov_noisy_obstacle_arr, delayed_mask_arr = add_delay(positions_arr, noisy_obstacle_log, fov_mask_log, delay_steps, step)
 
         # Then take the commanded velocity and pass it through the safety filter function, along with the position being stepped from and the full array of noisy obstacles in the fov from above.
         # Safety filter returns a filtered velocity (if necessary, based on checks inside the safety filter function).
-        filtered_velocity = safety_filter(commanded_velocity, delayed_position, delayed_fov_noisy_obstacle_arr)
+        filtered_velocity, influence_mask = safety_filter(commanded_velocity, delayed_position, delayed_fov_noisy_obstacle_arr)
+
+        # Create mask size of all points in obstacle, set to False by default, then change only the points the influence mask found to be True to True.
+        all_point_mask = np.zeros(obstacle.shape[0], dtype=bool)
+        all_point_mask[delayed_mask_arr] = influence_mask
         
         # Set the current position equal to the previous position plus the difference in position in the time dt (pos2 = pos1 + vdt, v being the filtered velocity returned from safety filter).
         positions_arr[step] = positions_arr[step-1] + filtered_velocity * dt
 
-        # Adds the commanded and filtered velocity to the logs to use for plotting.
+        # Adds the commanded and filtered velocity, along with the influence mask to the logs to use for plotting.
         commanded_velocities_log[step-1] = commanded_velocity
         filtered_velocities_log[step-1] = filtered_velocity
+        influence_mask_log[step-1] = all_point_mask
         
 
-    # After flight simulation is finished, it returns the numpy arrays with the simulated flight position and velocity data filled in. 
-    return positions_arr, commanded_velocities_log, filtered_velocities_log, time_arr, noisy_obstacle_log, fov_mask_log
+    # After flight simulation is finished, it returns the numpy arrays with the simulated flight position and velocity data filled in, along with all plotting data.
+    return positions_arr, commanded_velocities_log, filtered_velocities_log, time_arr, noisy_obstacle_log, fov_mask_log, influence_mask_log
 
 
 # PLOT THE SIMULATION DATA:
-def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_obstacle, noisy_obstacle, mask, unseen_points, velocity_graphs=True):
+def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_obstacle, noisy_obstacle, noisy_fov_mask, influence_mask, unseen_points, velocity_graphs=True):
     """Plot the flight path, what the drone saw, and the velocities.
 
-    Draws a 2x2 grid of panels. The top-left panel shows the flight path
+    Draws two columns of panels. The top-left panel shows the flight path
     from above (forward x up the screen, sideways y across it) with the
     true obstacle. The top-right panel shows the same path with every
     noisy obstacle reading the drone saw during the flight (red), the
-    true obstacle outline for comparison (black), and optionally the
-    readings it did not see (grey). The bottom panels show the commanded
-    and filtered velocity over time, one for the x-component (forward)
-    and one for the y-component (sideways), on a shared velocity axis. If
-    velocity_graphs is False, the bottom panels are left blank.
+    readings that shaped the filtered velocity (green), the true obstacle
+    outline for comparison (black), and optionally the readings it did not
+    see (grey). The bottom panels show the commanded and filtered velocity
+    over time, one for the x-component (forward) and one for the
+    y-component (sideways), on a shared velocity axis. If velocity_graphs
+    is False, only the top row is drawn.
+
+    With a sensing delay, influential points are drawn at the current
+    step's noisy positions, not the delayed readings the filter actually
+    used. They are the same points, with a different noise draw.
 
     Args:
         positions (np.ndarray): Position of the drone at each time step,
@@ -689,12 +747,14 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
             metres.
         noisy_obstacle (np.ndarray): Noisy obstacle readings at each step,
             shape (N - 1, M, 2), in metres.
-        mask (np.ndarray): Visibility mask at each step, shape (N - 1, M).
-            True where the reading was visible to the drone.
+        noisy_fov_mask (np.ndarray): Visibility mask at each step, shape
+            (N - 1, M). True where the reading was visible to the drone.
+        influence_mask (np.ndarray): Influence mask at each step, shape
+            (N - 1, M). True where the point shaped the filtered velocity.
         unseen_points (bool): If True, also plot the readings the drone
             did not see, in grey.
         velocity_graphs (bool): If True, plot the velocity panels; if
-            False, leave them blank. Defaults to True.
+            False, only the top row is drawn. Defaults to True.
     """
     # Create grid of subplots for drone position and commanded velocity and filtered velocity vs time in the x and y directions.
     # If False is passed for velocity_graphs, number of rows is 1, if True, number of rows is True
@@ -722,10 +782,15 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
     axs[0,1].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
     # Plot wall array in same manner.
     # Create an array for the obstacle only containing points that were in the drones fov during flight. This uses the noisy obstacle array
-    # and the boolean mask passed into this function. The array only keeps elements that the mask shows True for.
-    fov_obstacle = noisy_obstacle[mask]
+    # and the noisy fov boolean mask passed into this function. The array only keeps elements that the mask shows True for.
+    fov_obstacle = noisy_obstacle[noisy_fov_mask]
     # Plot the points in the fov.
     axs[0,1].plot(fov_obstacle[:,1],fov_obstacle[:,0], 'o', color='tab:red', label='Seen Obstacle Points', markersize=1, alpha=0.3)
+    # Create an array for the obstacle only containing points that influenced the drone during flight. This uses the noisy obstacle array
+    # and the influence boolean mask passed into this function. The array only keeps elements that the mask shows True for.
+    influence_obstacle = noisy_obstacle[influence_mask]
+    # Plot the points that actually influenced the drone.
+    axs[0,1].plot(influence_obstacle[:,1],influence_obstacle[:,0], 'o', color='tab:green', label='Influenced Obstacle Points', markersize=1)
     # Add a line of the real obstacleto show true vs seen
     axs[0,1].plot(real_obstacle[:,1],real_obstacle[:,0], '-', color='#000000', label='Real Obstacle', linewidth=1)    
 
@@ -733,7 +798,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
     # True and False get swapped, so all points it did see become False, and all points it did not see become True. Plot these in grey.
     # If False was passed for unseen_points, don't plot this
     if unseen_points:
-        unseen_fov_obstacle = noisy_obstacle[~mask]
+        unseen_fov_obstacle = noisy_obstacle[~noisy_fov_mask]
         axs[0,1].plot(unseen_fov_obstacle[:,1],unseen_fov_obstacle[:,0], 'o', color='tab:grey', label='Unseen Obstacle Points', markersize=1, alpha=0.1)
 
     axs[0,1].set_title("What The Drone Sees")
@@ -773,8 +838,8 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
     plt.show()
 
 
-poly = polygon(np.array([13,-3]), np.array([18,2]), np.array([18, 6]), np.array([14,6]), np.array([9,1]))
+poly = polygon(np.array([13,-3]), np.array([18,2]), np.array([16, 8]), np.array([14,6]), np.array([9,1]))
 
-positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, diagonal, safety_filter, poly, noise_level=0.1, growth_rate=0.05, fov_angle=90, fov_range=10, delay=0.3)
+positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log, influence_mask_log = fly(.1, 10, diagonal, safety_filter, poly, noise_level=0.1, growth_rate=0.05, fov_angle=90, fov_range=10, delay=0.3)
 
-plot(positions, commanded_velocities, filtered_velocities, time_arr, poly, noisy_obstacle_array, fov_mask_log, False, True)
+plot(positions, commanded_velocities, filtered_velocities, time_arr, poly, noisy_obstacle_array, fov_mask_log, influence_mask_log, False, True)
