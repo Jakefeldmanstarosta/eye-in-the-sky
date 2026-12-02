@@ -778,17 +778,3 @@ poly = polygon(np.array([13,-3]), np.array([18,2]), np.array([18, 6]), np.array(
 positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, diagonal, safety_filter, poly, noise_level=0.1, growth_rate=0.05, fov_angle=90, fov_range=10, delay=0.3)
 
 plot(positions, commanded_velocities, filtered_velocities, time_arr, poly, noisy_obstacle_array, fov_mask_log, False, True)
-
-
-# THIS CODE PRODUCED AN ERROR IN STAGE 3, FIXED IN STAGE 4, GOOD FOR PAPER
-'''wall = build_wall(np.array([0.1,-2]), np.array([0.1,5]))
-positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter, wall)
-plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False)'''
-
-'''Keep track of for paper: look at change in noise, wide vs narrow fov (narrow causes jumps in velocity next to obstacles when it cant see them which could be dangerous), 
-    single point vs multipoint, etc. Show where things break like making delay really hihg, fov too narrow, delay too long etc.
-    could even find the numbers at which things start to break down, and then say that our goal was to beat these numbers in terms of delay, noise, fov, when programming the real thing
-    or designing hardware. Test those all with different buffer distance and time until buffer thresholds. the bigger these are the less in control the pilot feels, but the smaller they are,
-    the riskier the safety function becomes as noise delay increase and fov narrows. All cases to show with graphs.
-    Not having Occlusion is a known limitation, however the effects of poitns behind objects is usually none anyway, so it matters very little.
-'''
