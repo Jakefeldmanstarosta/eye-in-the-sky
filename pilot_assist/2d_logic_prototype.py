@@ -1,5 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation
 
 # CONVENTIONS:
 # All units are given in SI units (m, s, m/s, etc).
@@ -25,7 +26,7 @@ EPSILON_ALLOWED_SPEED = 1e-6
 
 # Tolerance for checking zero velocity. Due to Python's way of handling floats, zero velocity may come as components with floats slightly above 0.
 # Consider velocity component less than this epsilon to be zero.
-EPISLON_ZERO_VELOCITY = 1e-6
+EPSILON_ZERO_VELOCITY = 1e-6
 
 # OBSTACLE FUNCTIONS:
 # BUILD WALLS:
@@ -58,38 +59,6 @@ def build_wall(start_pos, end_pos):
     # Create an array of points from start to end position, with the number of points equal to above calculation.Then return it.
     wall_arr = np.linspace(start_pos, end_pos, num_of_points)
     return wall_arr
-
-# BUILD BOX:
-def build_box(corner1, corner2, corner3, corner4):
-    """Build a four-sided obstacle (box) as a set of evenly spaced points.
-
-    The corners must be given in order around the box, either clockwise or
-    counter-clockwise, so that each corner shares a side with the next.
-    A wall is built between each consecutive pair of corners, and from the
-    last corner back to the first to close the shape. Corner points appear
-    twice (once at the end of one wall and once at the start of the next),
-    which does not affect the safety filter.
-
-    Args:
-        corner1 (np.ndarray): First corner (x, y) in metres, shape (2,).
-        corner2 (np.ndarray): Second corner (x, y) in metres, shape (2,).
-        corner3 (np.ndarray): Third corner (x, y) in metres, shape (2,).
-        corner4 (np.ndarray): Fourth corner (x, y) in metres, shape (2,).
-
-    Returns:
-        np.ndarray: Points around the perimeter of the box, shape (M, 2),
-            where M is the total number of points. Each row is (x, y) in
-            metres, ordered around the perimeter.
-    """
-    # Create each side of the box as a wall using the build_wall() function, using the corners as start and end positions.
-    side_1_arr = build_wall(corner1, corner2)
-    side_2_arr = build_wall(corner2, corner3)
-    side_3_arr = build_wall(corner3, corner4)
-    side_4_arr = build_wall(corner4, corner1)
-
-    # Combine all the side arrays into one box array.
-    box_arr = np.concatenate((side_1_arr, side_2_arr, side_3_arr, side_4_arr))
-    return box_arr
 
 # BUILD POLYGON
 def polygon(*points):
@@ -528,7 +497,7 @@ def safety_filter(commanded_velocity, position, obstacle):
     influence_point_mask_full = np.zeros(obstacle.shape[0], dtype=bool)
 
     # This takes the values given in the shorter fov, and puts them back into the full mask of all points, but keeping their positions where they should go.
-    # outside_object is the only mask that kept track of al points before the fov filter, so its used.
+    # outside_object is the only mask that kept track of all points, so its used.
     # This now creates a mask of all points in the obstacle, only showing true for the ones that effected the drone.
     influence_point_mask_full[outside_object] = influence_point_mask_fov 
     
@@ -677,7 +646,7 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, growth_rate
         # If the commanded speed is non-zero, set the camera direction to the normalized velocity vector. This is a design choice for the drone to face in the direction of velocity.
         # If the commanded speed is zero (or within some tolerance), do nothing. This keeps the previous camera direction the same until it becomes non-zero again.
         # This avoids having a zero direction when velocity is zero, resulting in the drone not being able to see any points since it isn't facing anywhere.
-        if (commanded_speed > EPISLON_ZERO_VELOCITY):
+        if (commanded_speed > EPSILON_ZERO_VELOCITY):
             camera_direction = commanded_velocity / commanded_speed
 
         # Passes the noisy obstacle array (if no noise, it's just the obstacle array) through the fov function, along with the fov_angle set when the function is called
@@ -768,7 +737,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
     # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
     axs[0,0].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
     # Plot wall array in same manner.
-    axs[0,0].plot(real_obstacle[:,1],real_obstacle[:,0], '-', color='tab:red', label='Obstacle', linewidth=5)    
+    axs[0,0].plot(real_obstacle[:,1],real_obstacle[:,0], '-', color='tab:red', label='Obstacle', linewidth=2)    
     axs[0,0].set_title("Drone Position")
     axs[0,0].set_xlabel("Y Position [m]")
     axs[0,0].set_ylabel("X Position [m]")
@@ -837,9 +806,29 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
 
     plt.show()
 
+def test_animation(positions, commanded_velocities, filtered_velocities, time_arr, real_obstacle, noisy_obstacle, noisy_fov_mask, influence_mask, unseen_points, velocity_graphs=True):
+    fig, axs = plt.subplots(figsize=(10, 5))
+    axs.set_xlim(-5,20)
+    axs.set_ylim(0, 20)
+    dot, = axs.plot([],[],"o")
+    trail, = axs.plot([],[],"o")
+    x = noisy_obstacle[:,1]
+    y = noisy_obstacle[:,0]
+    def update(k):
+        dot.set_data([x[k]], [y[k]])
+        trail.set_data(x[:k+1], y[:k+1])
+        return dot, trail
+    anim = FuncAnimation(fig, update, frames=len(x), interval=50, blit=True)
+    plt.show()
+
+
 
 poly = polygon(np.array([13,-3]), np.array([18,2]), np.array([16, 8]), np.array([14,6]), np.array([9,1]))
 
-positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log, influence_mask_log = fly(.1, 10, diagonal, safety_filter, poly, noise_level=0.1, growth_rate=0.05, fov_angle=90, fov_range=10, delay=0.3)
+positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log, influence_mask_log = fly(.1, 20, diagonal, safety_filter, poly, noise_level=0.1, growth_rate=0.05, fov_angle=90, fov_range=10, delay=0.3)
 
-plot(positions, commanded_velocities, filtered_velocities, time_arr, poly, noisy_obstacle_array, fov_mask_log, influence_mask_log, False, True)
+#plot(positions, commanded_velocities, filtered_velocities, time_arr, poly, noisy_obstacle_array, fov_mask_log, influence_mask_log, False, True)
+test_animation(positions, commanded_velocities, filtered_velocities, time_arr, poly, noisy_obstacle_array, fov_mask_log, influence_mask_log, False, True)
+
+        
+
