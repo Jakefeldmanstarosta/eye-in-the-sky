@@ -173,18 +173,35 @@ def get_distances(obstacle, position):
 
 # REALISM FUNCTIONS:
 def add_noise(obstacle, position, std_dev, growth_rate, rng):
-    """Simulate sensor noise by adding random offsets to obstacle points.
+    """Simulate depth-sensor noise by moving obstacle points along their rays.
 
-    Each coordinate of each point gets an independent offset drawn from a
-    normal distribution with mean 0 and standard deviation std_dev. Call
-    this once per time step with the same generator, so each step gets
-    fresh noise while the whole run stays repeatable from the seed.
-    A std_dev of 0 returns the points unchanged.
+    Each point is pushed nearer to or farther from the drone along its own
+    ray (the line from the drone to that point), by a random distance
+    error drawn from a normal distribution with mean 0. Each point has its
+    own ray, regardless of where the camera faces.
+
+    Sideways (perpendicular) error is assumed to be zero: like a depth
+    camera, the direction to each point is treated as known exactly, and
+    only the measured distance is wrong. Real sensors have a small
+    sideways error too, which this ignores.
+
+    The spread grows with distance, so far points are less precise:
+    sigma_i = std_dev + growth_rate * d_i, where d_i is the true distance
+    to point i. A growth_rate of 0 gives the same spread at every
+    distance; std_dev and growth_rate both 0 return the points unchanged.
+
+    Call this once per time step with the same generator, so each step
+    gets fresh noise while the whole run stays repeatable from the seed.
 
     Args:
         obstacle (np.ndarray): True obstacle points, shape (M, 2). Each
             row is (x, y) in metres.
-        std_dev (float): Standard deviation of the noise in metres.
+        position (np.ndarray): Current drone position (x, y) in metres,
+            shape (2,).
+        std_dev (float): Base standard deviation of the distance error in
+            metres, the spread at distance 0.
+        growth_rate (float): Extra standard deviation per metre of
+            distance (unitless; 0.05 means 5% of the distance).
         rng (np.random.Generator): Random number generator to draw the
             noise from. Created once per run, not inside this function.
 
