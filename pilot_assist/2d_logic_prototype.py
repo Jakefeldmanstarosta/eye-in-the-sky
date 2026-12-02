@@ -23,7 +23,7 @@ EPSILON_DISTANCE = 1e-6
 # Tolerance for safety filter. When setting the speed to the max allowed speed towards a certain point flaot, sometimes the float comes out slightly higher than the original float. Some tolerance is required
 EPSILON_ALLOWED_SPEED = 1e-6
 
-# Tolerance for checking zero velocity. Due to Python's way of handling floats, zero velocity may come as components with floats sloightly above 0.
+# Tolerance for checking zero velocity. Due to Python's way of handling floats, zero velocity may come as components with floats slightly above 0.
 # Consider velocity component less than this epsilon to be zero.
 EPISLON_ZERO_VELOCITY = 1e-6
 
@@ -170,8 +170,9 @@ def get_distances(obstacle, position):
     distance_obstacle_arr = np.linalg.norm(d_obstacle_arr, axis=-1)
     return d_obstacle_arr, distance_obstacle_arr
 
+
 # REALISM FUNCTIONS:
-def add_noise(obstacle, std_dev, rng):
+def add_noise(obstacle, position, std_dev, growth_rate, rng):
     """Simulate sensor noise by adding random offsets to obstacle points.
 
     Each coordinate of each point gets an independent offset drawn from a
@@ -190,10 +191,26 @@ def add_noise(obstacle, std_dev, rng):
     Returns:
         np.ndarray: Noisy obstacle points, shape (M, 2), in metres.
     """
-    # Create array of same shape as the obstacle of offsets to simulate noise.
-    noise = rng.normal(loc=0, scale=std_dev, size=obstacle.shape)
+    # Array of displacement vectors and euclidean distances from the drone to each point on the obstacle. Uses get_distance function.
+    d_obstacle_arr, distance_obstacle_arr = get_distances(obstacle, position)
+    # Array of normalized displacement vectors using the norms just calculated to get the unit vectors pointing in the directions of each point on the obstacle.
+    # Increase shape of array distance_obstacle_arr from (x,) to (x,1), so that division is allowed to happen.
+    d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]
+    
+    # Consider distances. Further away from the object the noise should be greater, so the standard deviation should be higher. Use equation s_i = s_0 + k * d_i. 
+    # s_i is the standard deviation for a given point. s_0 is the baseline standard deviation set when calling the function. This is the standard deviation at distance = 0.
+    # k is the growth factor, a percentage of the distance to a given point that gets added to the baseline, making the standard deviation greater the further away the drone is from the obstacle point.
+    # d_i is the distance to the given point. This creates an array of standard deviations to all points, with points further away having greater standard deviations. 
+    std_dev_arr = std_dev + (growth_rate * distance_obstacle_arr)
+
+    # Create array of with number of rows same as number of rows for obstacle array (one for each point) of offsets to simulate noise. Use the above standard deviation array as scale.
+    noise = rng.normal(loc=0, scale=std_dev_arr, size=obstacle.shape[0])
+
+    # To make this realistic, only apply the offset in the direction of the drone's ray (only in the direction towards the obstacle, no sideways, this simulates the noise expected from a depth model)
+    ray_direction_noise = noise[:,np.newaxis] * d_hat_arr
+    
     # Add the offsets to all points on the obstacle to simulate a noisy obstacle and return it
-    noisy_obstacle = obstacle + noise
+    noisy_obstacle = obstacle + ray_direction_noise
 
     return noisy_obstacle
 
@@ -355,7 +372,7 @@ def safety_filter(commanded_velocity, position, obstacle):
     """
 
     # DISTANCE CALCULATIONS:
-    # Array of displacement vectors and euclidean distances from the drone to each point on the obstacle. Uses get_distance function
+    # Array of displacement vectors and euclidean distances from the drone to each point on the obstacle. Uses get_distance function.
     d_obstacle_arr, distance_obstacle_arr = get_distances(obstacle, position)
     # Check if object is outside all the points. Returns a boolean mask, one element for each point on the obstacles.
     # True for outside the object, and False in the event the drone is at the same position (or within EPSILON_DISTANCE) of each point.
@@ -466,19 +483,20 @@ def safety_filter(commanded_velocity, position, obstacle):
 
 
 # FLIGHT SIMULATION:
-def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=360, fov_range=np.inf, delay=0, starting_position=(0,0)):
+def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, growth_rate=0, fov_angle=360, fov_range=np.inf, delay=0, starting_position=(0,0)):
     """Simulate the flight of the drone using commanded velocities from a pilot.
 
     Each step: the pilot gives a commanded velocity; the camera turns to
     face the commanded direction (keeping its last direction if the
     command is zero); the obstacle points pass through a simulated sensor
-    (noise, then field of view and range); the safety filter adjusts the
-    command using the visible, noisy points; and the drone moves with the
-    filtered velocity. With a sensing delay, the filter receives the
-    snapshot (position and visible readings) from delay seconds ago, while
-    the drone still moves from its real, current position. The true
-    obstacle never moves; only the filter's view of it is imperfect. The
-    drone is assumed to turn instantly to face the commanded direction.
+    (noise along each point's ray, growing with distance, then field of
+    view and range); the safety filter adjusts the command using the
+    visible, noisy points; and the drone moves with the filtered velocity.
+    With a sensing delay, the filter receives the snapshot (position and
+    visible readings) from delay seconds ago, while the drone still moves
+    from its real, current position. The true obstacle never moves; only
+    the filter's view of it is imperfect. The drone is assumed to turn
+    instantly to face the commanded direction.
 
     Args:
         dt (float): Length of each time step in seconds.
@@ -490,8 +508,13 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=3
             velocity in m/s.
         obstacle (np.ndarray): True obstacle points, shape (M, 2), in
             metres.
-        noise_level (float): Standard deviation of the sensor noise in
-            metres. Defaults to 0 (no noise).
+        noise_level (float): Base standard deviation of the sensor's
+            distance error, in metres (the spread at distance 0).
+            Defaults to 0.
+        growth_rate (float): Extra standard deviation per metre of
+            distance (unitless; 0.05 means 5% of the distance). Defaults
+            to 0 (same spread at every distance). With noise_level and
+            growth_rate both 0, there is no noise.
         fov_angle (float): Camera field-of-view angle in degrees. Defaults
             to 360 (sees in every direction).
         fov_range (float): Maximum camera range in metres. Defaults to
@@ -584,7 +607,7 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=3
         commanded_speed = np.linalg.norm(commanded_velocity)
 
         # Pass the obstacle array through the noise function to create an array of obstacles with noise, along with the noise_level set when the function is called and the rng created above.
-        noisy_obstacle_arr = add_noise(obstacle, noise_level, rng)
+        noisy_obstacle_arr = add_noise(obstacle, positions_arr[step-1], noise_level, growth_rate, rng)
 
         # If the commanded speed is non-zero, set the camera direction to the normalized velocity vector. This is a design choice for the drone to face in the direction of velocity.
         # If the commanded speed is zero (or within some tolerance), do nothing. This keeps the previous camera direction the same until it becomes non-zero again.
@@ -733,9 +756,9 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
     plt.show()
 
 
-poly = polygon(np.array([8,-3]), np.array([13,2]), np.array([13,6]), np.array([9,6]), np.array([4,1]))
+poly = polygon(np.array([13,-3]), np.array([18,2]), np.array([18, 6]), np.array([14,6]), np.array([9,1]))
 
-positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, diagonal, safety_filter, poly, noise_level=0.1, fov_angle=90, fov_range=10, delay=0.3)
+positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, diagonal, safety_filter, poly, noise_level=0.1, growth_rate=0.05, fov_angle=90, fov_range=10, delay=0.3)
 
 plot(positions, commanded_velocities, filtered_velocities, time_arr, poly, noisy_obstacle_array, fov_mask_log, False, True)
 
