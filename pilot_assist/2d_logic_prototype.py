@@ -570,7 +570,7 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=3
 
 
 # PLOT THE SIMULATION DATA:
-def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacle, mask, unseen_points, velocity_graphs=True):
+def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_obstacle, noisy_obstacle, mask, unseen_points, velocity_graphs=True):
     """Plot the flight path, what the drone saw, and the velocities.
 
     The first panel shows the flight path from above, with forward (x) up
@@ -601,29 +601,17 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
     # Create grid of subplots for drone position and commanded velocity and filtered velocity vs time in the x and y directions.
     # If True is passed for velocity_graphs, make room for them, if false, only make subplot for the drone position.
     if velocity_graphs:
-        fig, axs = plt.subplots(nrows=1, ncols=3, figsize=(19.2,4.8))
+        fig, axs = plt.subplots(nrows=1, ncols=4, figsize=(25.6, 4.8))
     else:
         fig, axs = plt.subplots(figsize=(6.4,6.4))
         axs = np.atleast_1d(axs).flatten()
 
-    # DRONE POSITION / OBSTACLE GRAPH:
+    # DRONE POSITION / OBSTACLE GRAPH (REALITY):
     # Slice the position array by columns, taking the column of x positions through time and column of y positions through time, and plotting them against each other.
     # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
     axs[0].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
     # Plot wall array in same manner.
-    # Create an array for the obstacle only containing points that were in the drones fov during flight. This uses the noisy obstacle array
-    # and the boolean mask passed into this function. The array only keeps elements that the mask shows True for.
-    fov_obstacle = obstacle[mask]
-    # Plot the points in the fov.
-    axs[0].plot(fov_obstacle[:,1],fov_obstacle[:,0], 'o', color='tab:red', label='Seen Obstacle Points', markersize=1, linewidth=2, alpha=0.1)
-
-    # Check if True was passed for unseen_points, and if so, plot the unseen points by taking the inverse of the mask, and plotting those points.
-    # True and False get swapped, so all points it did see become False, and all points it did not see become True. Plot these in grey.
-    # If False was passed for unseen_points, don't plot this
-    if unseen_points:
-        unseen_fov_obstacle = obstacle[~mask]
-        axs[0].plot(unseen_fov_obstacle[:,1],unseen_fov_obstacle[:,0], 'o', color='tab:grey', label='Unseen Obstacle Points', markersize=1, linewidth=2, alpha=0.1)
-
+    axs[0].plot(real_obstacle[:,1],real_obstacle[:,0], '-o', color='tab:red', label='Obstacle', markersize=3, linewidth=2)    
     axs[0].set_title("Drone Position")
     axs[0].set_xlabel("Y Position [m]")
     axs[0].set_ylabel("X Position [m]")
@@ -631,36 +619,61 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
     axs[0].grid(True)
     axs[0].legend()
 
+    # DRONE POSITION / OBSTACLE GRAPH (WHAT THE DRONE SEES):
+    # Slice the position array by columns, taking the column of x positions through time and column of y positions through time, and plotting them against each other.
+    # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
+    axs[1].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
+    # Plot wall array in same manner.
+    # Create an array for the obstacle only containing points that were in the drones fov during flight. This uses the noisy obstacle array
+    # and the boolean mask passed into this function. The array only keeps elements that the mask shows True for.
+    fov_obstacle = noisy_obstacle[mask]
+    # Plot the points in the fov.
+    axs[1].plot(fov_obstacle[:,1],fov_obstacle[:,0], 'o', color='tab:red', label='Seen Obstacle Points', markersize=1, alpha=0.1)
+
+    # Check if True was passed for unseen_points, and if so, plot the unseen points by taking the inverse of the mask, and plotting those points.
+    # True and False get swapped, so all points it did see become False, and all points it did not see become True. Plot these in grey.
+    # If False was passed for unseen_points, don't plot this
+    if unseen_points:
+        unseen_fov_obstacle = noisy_obstacle[~mask]
+        axs[1].plot(unseen_fov_obstacle[:,1],unseen_fov_obstacle[:,0], 'o', color='tab:grey', label='Unseen Obstacle Points', markersize=1, linewidth=2, alpha=0.1)
+
+    axs[1].set_title("Drone Position")
+    axs[1].set_xlabel("Y Position [m]")
+    axs[1].set_ylabel("X Position [m]")
+    axs[1].axis('equal')
+    axs[1].grid(True)
+    axs[1].legend()
+
     # SPEED GRAPHS (X AND Y):
     # If True is passed for velocity_graphs, plot the velocity data, if False, don't.
     if velocity_graphs:
         # Commanded/Filtered Velocity vs Time (x)
-        axs[1].plot(time_arr, commanded_velocities[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
-        axs[1].plot(time_arr, filtered_velocities[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
-        axs[1].set_title("Commanded/Filtered Velocity Over Time (X)")
-        axs[1].set_xlabel("Time [s]")
-        axs[1].set_ylabel("Velocity [m/s]")
-        axs[1].grid(True)
-        axs[1].legend()
-
-        # Commanded/Filtered Velocity vs Time (y)  
-        axs[2].plot(time_arr, commanded_velocities[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
-        axs[2].plot(time_arr, filtered_velocities[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
-        axs[2].set_title("Commanded/Filtered Velocity Over Time (Y)")
+        axs[2].plot(time_arr, commanded_velocities[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
+        axs[2].plot(time_arr, filtered_velocities[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
+        axs[2].set_title("Commanded/Filtered Velocity Over Time (X)")
         axs[2].set_xlabel("Time [s]")
         axs[2].set_ylabel("Velocity [m/s]")
         axs[2].grid(True)
-        axs[2].sharey(axs[1])
         axs[2].legend()
+
+        # Commanded/Filtered Velocity vs Time (y)  
+        axs[3].plot(time_arr, commanded_velocities[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
+        axs[3].plot(time_arr, filtered_velocities[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
+        axs[3].set_title("Commanded/Filtered Velocity Over Time (Y)")
+        axs[3].set_xlabel("Time [s]")
+        axs[3].set_ylabel("Velocity [m/s]")
+        axs[3].grid(True)
+        axs[3].sharey(axs[2])
+        axs[3].legend()
 
     plt.show()
 
 
 box = build_box(np.array([8,-3]), np.array([13,2]), np.array([9,6]), np.array([4,1]))
 
-positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, straight, safety_filter, box, noise_level=0.1, fov_angle=90, fov_range=10, delay=0.3)
+positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, diagonal, safety_filter, box, noise_level=0.1, fov_angle=90, fov_range=10, delay=0.3)
 
-plot(positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log, True, True)
+plot(positions, commanded_velocities, filtered_velocities, time_arr, box, noisy_obstacle_array, fov_mask_log, True, True)
 
 
 # THIS CODE PRODUCED AN ERROR IN STAGE 3, FIXED IN STAGE 4, GOOD FOR PAPER
