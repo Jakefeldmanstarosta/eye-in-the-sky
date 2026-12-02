@@ -91,6 +91,38 @@ def build_box(corner1, corner2, corner3, corner4):
     box_arr = np.concatenate((side_1_arr, side_2_arr, side_3_arr, side_4_arr))
     return box_arr
 
+def polygon(*points):
+    """Build a closed polygon obstacle from any number of corner points.
+
+    Corners are joined in the order given, and the last corner is joined
+    back to the first to close the shape. Each side is built with
+    build_wall, so the points along each side have the same spacing as a
+    wall. Corners are shared by adjacent sides, so each corner point
+    appears twice in the result; this has no effect on the filter.
+
+    Args:
+        *points (np.ndarray): Corner points in order around the perimeter
+            (clockwise or anticlockwise), each shape (2,) as (x, y) in
+            metres. At least 3 are needed for a closed shape.
+
+    Returns:
+        np.ndarray: Obstacle points around the whole perimeter, shape
+            (M, 2), in metres.
+    """
+    # Create an empty list to fill the side numpy arrays into.
+    sides_arr = []
+    # Loop as many times as arguments passed.
+    for index in range(len(points)):
+        # Create a side with the build wall function, using the current point and the next point in the argument list with 'index' as the index.
+        # Use mod number of points so that when it gets to the last point, instead of going out of range, it loop back to the first point, and closes the polygon.
+        side_arr = build_wall(points[index % len(points)], points[(index+1) % len(points)])
+        # After each side is created, append it to the python list of numpy arrays.
+        sides_arr.append(side_arr)
+    # Concatinate all side arrays into one big array of points on the polygon and return it.
+    polygon_arr = np.concatenate(sides_arr)
+    return polygon_arr
+
+
 
 # PILOT FUNCTIONS: 
 # These functions serve as the pilot input. Instead of giving an array of velocity commands, which isn't realistic as pilots give commands in real time,
@@ -637,7 +669,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
     # If False was passed for unseen_points, don't plot this
     if unseen_points:
         unseen_fov_obstacle = noisy_obstacle[~mask]
-        axs[0,1].plot(unseen_fov_obstacle[:,1],unseen_fov_obstacle[:,0], 'o', color='tab:grey', label='Unseen Obstacle Points', markersize=1, linewidth=2, alpha=0.1)
+        axs[0,1].plot(unseen_fov_obstacle[:,1],unseen_fov_obstacle[:,0], 'o', color='tab:grey', label='Unseen Obstacle Points', markersize=1, alpha=0.1)
 
     axs[0,1].set_title("What The Drone Sees")
     axs[0,1].set_xlabel("Y Position [m]")
@@ -648,6 +680,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
     legend = axs[0,1].legend()
     for item in legend.legend_handles:
         item.set_alpha(1)
+        item.set_markersize(6)
 
 
     # SPEED GRAPHS (X AND Y):
@@ -675,11 +708,11 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
     plt.show()
 
 
-box = build_box(np.array([8,-3]), np.array([13,2]), np.array([9,6]), np.array([4,1]))
+poly = polygon(np.array([8,-3]), np.array([13,2]), np.array([13,6]), np.array([9,6]), np.array([4,1]))
 
-positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, diagonal, safety_filter, box, noise_level=0.1, fov_angle=90, fov_range=10, delay=0.3)
+positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, diagonal, safety_filter, poly, noise_level=0.1, fov_angle=90, fov_range=10, delay=0.3)
 
-plot(positions, commanded_velocities, filtered_velocities, time_arr, box, noisy_obstacle_array, fov_mask_log, True, True)
+plot(positions, commanded_velocities, filtered_velocities, time_arr, poly, noisy_obstacle_array, fov_mask_log, True, True)
 
 
 # THIS CODE PRODUCED AN ERROR IN STAGE 3, FIXED IN STAGE 4, GOOD FOR PAPER
