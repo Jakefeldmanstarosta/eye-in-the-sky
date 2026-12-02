@@ -605,12 +605,15 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=3
 def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_obstacle, noisy_obstacle, mask, unseen_points, velocity_graphs=True):
     """Plot the flight path, what the drone saw, and the velocities.
 
-    The first panel shows the flight path from above, with forward (x) up
-    the screen and sideways (y) across it, along with every obstacle
-    reading the drone saw during the flight (red) and, optionally, the
-    readings it did not see (grey). If velocity_graphs is True, two more
-    panels show the commanded and filtered velocity over time, one for the
-    x-component (forward) and one for the y-component (sideways).
+    Draws a 2x2 grid of panels. The top-left panel shows the flight path
+    from above (forward x up the screen, sideways y across it) with the
+    true obstacle. The top-right panel shows the same path with every
+    noisy obstacle reading the drone saw during the flight (red), the
+    true obstacle outline for comparison (black), and optionally the
+    readings it did not see (grey). The bottom panels show the commanded
+    and filtered velocity over time, one for the x-component (forward)
+    and one for the y-component (sideways), on a shared velocity axis. If
+    velocity_graphs is False, the bottom panels are left blank.
 
     Args:
         positions (np.ndarray): Position of the drone at each time step,
@@ -621,22 +624,23 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, real_ob
             safety filter, shape (N - 1, 2), in m/s.
         time_arr (np.ndarray): Time in seconds at the start of each step,
             shape (N - 1,). Used as the x-axis of the velocity panels.
-        obstacle (np.ndarray): Noisy obstacle readings at each step,
+        real_obstacle (np.ndarray): True obstacle points, shape (M, 2), in
+            metres.
+        noisy_obstacle (np.ndarray): Noisy obstacle readings at each step,
             shape (N - 1, M, 2), in metres.
         mask (np.ndarray): Visibility mask at each step, shape (N - 1, M).
             True where the reading was visible to the drone.
         unseen_points (bool): If True, also plot the readings the drone
             did not see, in grey.
-        velocity_graphs (bool): If True, also plot the velocity panels.
-            Defaults to True.
+        velocity_graphs (bool): If True, plot the velocity panels; if
+            False, leave them blank. Defaults to True.
     """
     # Create grid of subplots for drone position and commanded velocity and filtered velocity vs time in the x and y directions.
-    # If True is passed for velocity_graphs, make room for them, if false, only make subplot for the drone position.
-    if velocity_graphs:
-        fig, axs = plt.subplots(nrows=2, ncols=2, figsize=(10, 10))
-    else:
-        fig, axs = plt.subplots(figsize=(6.4,6.4))
-        axs = np.atleast_1d(axs).flatten()
+    # If False is passed for velocity_graphs, number of rows is 1, if True, number of rows is True
+    # Setting squeeze to false keeps it a (1,2) shape instead of (2,1), allowing for indices like [0,0] even when there is only one row
+    # Double figsize height if there is an extra row, so when there is only one it can stay at 5 and not stretch, and when 2 it can stay at 10 and not squeeze
+    nrows = 2 if velocity_graphs else 1
+    fig, axs = plt.subplots(nrows=nrows, ncols=2, figsize=(10, 5 * nrows), squeeze=False)
 
     # DRONE POSITION / OBSTACLE GRAPH (REALITY):
     # Slice the position array by columns, taking the column of x positions through time and column of y positions through time, and plotting them against each other.
@@ -712,7 +716,7 @@ poly = polygon(np.array([8,-3]), np.array([13,2]), np.array([13,6]), np.array([9
 
 positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, diagonal, safety_filter, poly, noise_level=0.1, fov_angle=90, fov_range=10, delay=0.3)
 
-plot(positions, commanded_velocities, filtered_velocities, time_arr, poly, noisy_obstacle_array, fov_mask_log, True, True)
+plot(positions, commanded_velocities, filtered_velocities, time_arr, poly, noisy_obstacle_array, fov_mask_log, False, True)
 
 
 # THIS CODE PRODUCED AN ERROR IN STAGE 3, FIXED IN STAGE 4, GOOD FOR PAPER
