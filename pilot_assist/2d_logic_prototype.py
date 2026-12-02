@@ -348,7 +348,7 @@ def add_fov(obstacle, position, camera_direction, fov_angle, fov_range):
         # as the drone sees more or less points as it moves, and different sized arrays can not be put into one larger array of a higher dimension, they have to have the same shape.
         # To solve this, the points not in the fov get filtered out in the loop in fly before hitting the safety filter call, so the safety filter gets only the points IN THE FOV, 
         # but the log only recieves the raw noisy obstacle array, including points that aren't in the fov.
-        # Pov masks are then kept in their own log, a mask for each step in time and returned in the function alongside the noisy obstacle array. 
+        # fov masks are then kept in their own log, a mask for each step in time and returned in the function alongside the noisy obstacle array. 
         # Then the plot function deals with removing the ones that weren't actually seen by the drone so they aren't displayed in the plot. 
         # If it weren't for plotting, the noisy obstacle array can be filtered right here with the mask and returned filtered for the safety filter to receive.
         
@@ -360,18 +360,70 @@ def add_fov(obstacle, position, camera_direction, fov_angle, fov_range):
         points_in_view = (distance_obstacle_arr <= fov_range)
         return points_in_view
 
+def add_delay(positions_arr, obstacle_log, mask_log, delay_steps, step):
+    """Return the drone's view of the world from delay_steps steps ago.
+
+    Simulates sensing delay: the safety filter receives the snapshot that
+    was captured delay_steps steps in the past, made up of the drone's
+    position at that moment and the visible obstacle readings measured
+    from there. The drone itself still moves from its real, current
+    position, so the filter acts on slightly out-of-date relative distances.
+
+    The delayed index is clamped at 0, so for the first delay_steps steps
+    (before that much history exists) the first snapshot is used, as if
+    the drone had been hovering at its starting position. Clamping also
+    prevents negative indices, which would wrap around to the unfilled end
+    of the arrays.
+
+    Args:
+        positions_arr (np.ndarray): Drone positions so far, shape (N, 2),
+            in metres.
+        obstacle_log (np.ndarray): Noisy obstacle readings at each step,
+            shape (N - 1, M, 2), in metres. Must already contain the
+            current step's readings.
+        mask_log (np.ndarray): Visibility mask at each step, shape
+            (N - 1, M). Must already contain the current step's mask.
+        delay_steps (int): Sensing delay as a whole number of time steps.
+            0 means no delay.
+        step (int): Current loop step, starting at 1.
+
+    Returns:
+        tuple: A tuple (delayed_position, delayed_visible_points):
+            delayed_position (np.ndarray): Drone position at the delayed
+                step, shape (2,), in metres.
+            delayed_visible_points (np.ndarray): Obstacle readings that
+                were visible at the delayed step, shape (K, 2), in metres.
+    """
+    # Calculate the delayed index to use based on delay_steps argument, and the fact that steps starts at 1, not 0 (hence step - 1 to start at the first element in the logs).
+    delay_index = (step - 1) - delay_steps
+    # Get delayed position by getting the position from the positions array at the delayed index. 
+    # If the delay is longer than the steps so far, so delay_index is negative, takes the first position instead of going negative (index 0)
+    delayed_position = positions_arr[max(0,delay_index)]
+    # Get delayed obstacle array using same method as position
+    delayed_obstacle_arr = obstacle_log[max(0,delay_index)]
+    # Get delayed mark array using same method as the above two delayed values.
+    delayed_mask_arr = mask_log[max(0,delay_index)]
+    # The delayed obstacle array contains the noisy points from delay_steps steps ago, but includes all points regardless of fov.
+    # The delayed mask array contains True or False values whether the point was in the fov or not. The mask is then used to filter out the points that were not in the fov
+    delayed_fov_obstacle_arr = delayed_obstacle_arr[delayed_mask_arr]
+    # Ultimately the delayed position and delayed obstacle array only containing points in the drones fov are returned
+    return delayed_position, delayed_fov_obstacle_arr
+
+
 # FLIGHT SIMULATION:
-def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=360, fov_range=np.inf, starting_position=(0,0)):
+def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=360, fov_range=np.inf, delay=0, starting_position=(0,0)):
     """Simulate the flight of the drone using commanded velocities from a pilot.
 
     Each step: the pilot gives a commanded velocity; the camera turns to
     face the commanded direction (keeping its last direction if the
     command is zero); the obstacle points pass through a simulated sensor
     (noise, then field of view and range); the safety filter adjusts the
-    command using only the visible, noisy points; and the drone moves with
-    the filtered velocity. The true obstacle never moves; only the
-    filter's view of it is imperfect. The drone is assumed to turn
-    instantly to face the commanded direction.
+    command using the visible, noisy points; and the drone moves with the
+    filtered velocity. With a sensing delay, the filter receives the
+    snapshot (position and visible readings) from delay seconds ago, while
+    the drone still moves from its real, current position. The true
+    obstacle never moves; only the filter's view of it is imperfect. The
+    drone is assumed to turn instantly to face the commanded direction.
 
     Args:
         dt (float): Length of each time step in seconds.
@@ -379,8 +431,8 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=3
         pilot (callable): Pilot that takes the current time in seconds and
             returns a commanded velocity (vx, vy) in m/s.
         safety_filter (callable): Filter that takes a commanded velocity,
-            the current position and the visible obstacle points, and
-            returns a safe velocity in m/s.
+            a position and the visible obstacle points, and returns a safe
+            velocity in m/s.
         obstacle (np.ndarray): True obstacle points, shape (M, 2), in
             metres.
         noise_level (float): Standard deviation of the sensor noise in
@@ -389,6 +441,8 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=3
             to 360 (sees in every direction).
         fov_range (float): Maximum camera range in metres. Defaults to
             np.inf (unlimited).
+        delay (float): Sensing delay in seconds, rounded to a whole number
+            of time steps. Defaults to 0 (no delay).
         starting_position (tuple[float, float]): Starting position (x, y)
             in metres. Defaults to (0, 0).
 
@@ -444,19 +498,23 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=3
 
     # Create a noisy obstacle log using numpy of size (steps - 1) x (obstacle.shape). This is a 3D array, each element is an array of position vectors for each of the points on the noisy obstacle.
     # There is an element for each step in time.
-    # This is used for plotting and data purposes.
+    # This is used for plotting and delay.
     noisy_obstacle_log = np.zeros((steps - 1, *obstacle.shape))
 
-    # Create a fov mask log using numpy of size (steps -1,) x (obstacle.shape[0]).  Each element is a mask of True or False representing whether a point was in the pov or not.
+    # Create a fov mask log using numpy of size (steps -1,) x (obstacle.shape[0]).  Each element is a mask of True or False representing whether a point was in the fov or not.
     # A mask is created every step in time (iteration of the loop) as the fov is constantly changing. This holds a mask for each step in time.
     # This way there is a log for every drone position of which obstacle points it actually saw or didn't see.
     # More on this in the add fov function.
-    # This is used for plotting and data purposes.
+    # This is used for plotting and delay.
     fov_mask_log = np.zeros((steps - 1, obstacle.shape[0]), dtype=bool)
 
     # Set default direction the drone faces before the loop. In the event velocity is zero it uses the previous velocity to set direction. 
     # If velocity is zero at t = 0, there is no previous, so it will resort to this.
     camera_direction = np.array([1,0])
+
+    # Use delay and dt argument to go from delay in seconds to nnumber of steps by dividing the number of seconds by seconds in a step. 
+    # This will get passed into the delay function so it doens't have to be calculated every loop. It doesn't change between iteration.
+    delay_steps = round(delay / dt)
 
     # Loop to simulate motion through time. Start at second position since initial position is already given and added to the position array. 
     # Loop as many times as steps requred (calculated above) to reach complete total duration. Starts at index 1.
@@ -483,22 +541,27 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_level=0, fov_angle=3
         # Returns a boolean mask with True for points inside the fov and False for points outside the fov. One for each point in the noisy obstacle array.
         fov_obstacle_mask = add_fov(noisy_obstacle_arr, positions_arr[step-1], camera_direction, fov_angle, fov_range)
 
-        # Use the boolean mask from above to filter out the points from the noise obstacle array that are not in the fov, and keep the ones that are.
-        # This is what gets passed to the safety filter, as this is what the drone sees.
-        fov_obstacle_arr = noisy_obstacle_arr[fov_obstacle_mask]
+        # Adds the noisy obstacle array and fov mask to the logs to use for delay.
+        noisy_obstacle_log[step-1] = noisy_obstacle_arr
+        fov_mask_log[step-1] = fov_obstacle_mask
+
+        # Use the delay function to create a delayed position and obstacle array, that incorporates both the noise and fov. 
+        # Takes the obstacle log, and the fov mask log, indexes both at the same point in time, and uses the boolean mask to filter out the points from the noise obstacle array 
+        # that are not in the fov, and keep the ones that are. These delayed values then get passed into the safety filter to simulate delay. 
+        # If delay is set at 0, no delay will be added, simply returns current position and current obstacle array by using current mask and noisy obstacle array.
+        delayed_position, delayed_fov_noisy_obstacle_arr = add_delay(positions_arr, noisy_obstacle_log, fov_mask_log, delay_steps, step)
 
         # Then take the commanded velocity and pass it through the safety filter function, along with the position being stepped from and the full array of noisy obstacles in the fov from above.
         # Safety filter returns a filtered velocity (if necessary, based on checks inside the safety filter function).
-        filtered_velocity = safety_filter(commanded_velocity, positions_arr[step-1], fov_obstacle_arr)
+        filtered_velocity = safety_filter(commanded_velocity, delayed_position, delayed_fov_noisy_obstacle_arr)
         
         # Set the current position equal to the previous position plus the difference in position in the time dt (pos2 = pos1 + vdt, v being the filtered velocity returned from safety filter).
         positions_arr[step] = positions_arr[step-1] + filtered_velocity * dt
 
-        # Adds the commanded and filtered velocity along with filtered obstacle points and fov mask to the logs to use for plotting.
+        # Adds the commanded and filtered velocity to the logs to use for plotting.
         commanded_velocities_log[step-1] = commanded_velocity
         filtered_velocities_log[step-1] = filtered_velocity
-        noisy_obstacle_log[step-1] = noisy_obstacle_arr
-        fov_mask_log[step-1] = fov_obstacle_mask
+        
 
     # After flight simulation is finished, it returns the numpy arrays with the simulated flight position and velocity data filled in. 
     return positions_arr, commanded_velocities_log, filtered_velocities_log, time_arr, noisy_obstacle_log, fov_mask_log
@@ -546,7 +609,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
     # Plot y column as x-axis (horizontal) and x column as y-axis (forward) (drone convention).
     axs[0].plot(positions[:,1], positions[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
     # Plot wall array in same manner.
-    # Create an array for the obstacle only containing points that were in the drones pov during flight. This uses the noisy obstacle array
+    # Create an array for the obstacle only containing points that were in the drones fov during flight. This uses the noisy obstacle array
     # and the boolean mask passed into this function. The array only keeps elements that the mask shows True for.
     fov_obstacle = obstacle[mask]
     # Plot the points in the fov.
@@ -593,7 +656,7 @@ def plot(positions, commanded_velocities, filtered_velocities, time_arr, obstacl
 
 box = build_box(np.array([8,-3]), np.array([13,2]), np.array([9,6]), np.array([4,1]))
 
-positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, diagonal, safety_filter, box, noise_level=0.1, fov_angle=90, fov_range=10)
+positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log = fly(.1, 10, straight, safety_filter, box, noise_level=0.1, fov_angle=90, fov_range=10, delay=0.3)
 
 plot(positions, commanded_velocities, filtered_velocities, time_arr, noisy_obstacle_array, fov_mask_log, True, True)
 
@@ -603,4 +666,9 @@ plot(positions, commanded_velocities, filtered_velocities, time_arr, noisy_obsta
 positions, commanded_velocities, filtered_velocities, time_arr = fly(0.1, 5, diagonal, safety_filter, wall)
 plot(positions, commanded_velocities, filtered_velocities, time_arr, wall, False)'''
 
-'''Keep track of for paper: look at change in noise, wide vs narrow fov (narrow cause jumps next to obstacles when it cant see them), single point vs multipoint, etc'''
+'''Keep track of for paper: look at change in noise, wide vs narrow fov (narrow causes jumps in velocity next to obstacles when it cant see them which could be dangerous), 
+    single point vs multipoint, etc. Show where things break like making delay really hihg, fov too narrow, delay too long etc.
+    could even find the numbers at which things start to break down, and then say that our goal was to beat these numbers in terms of delay, noise, fov, when programming the real thing
+    or designing hardware. Test those all with different buffer distance and time until buffer thresholds. the bigger these are the less in control the pilot feels, but the smaller they are,
+    the riskier the safety function becomes as noise delay increase and fov narrows. All cases to show with graphs.
+'''
