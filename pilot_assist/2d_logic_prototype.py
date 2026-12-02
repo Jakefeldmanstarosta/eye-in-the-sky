@@ -110,150 +110,6 @@ def diagonal(time):
     velocity = np.array([2,1])
     return velocity
 
-# SAFETY FILTER:
-def safety_filter(commanded_velocity, position, obstacle):
-    """Limit the commanded velocity so the drone stays out of every safety buffer.
-
-    Each obstacle point sets a limit on how fast the drone may move toward
-    it: (distance to its buffer) / TIME_TO_BUFFER_THRESHOLD, and never below
-    zero. Inside a point's buffer the limit is zero, so the drone cannot get
-    any closer to it (freeze); sideways and backwards motion are allowed.
-
-    Starting from the commanded velocity, the most-violated limit is fixed
-    by removing the excess speed toward that point, then every point is
-    checked again. This repeats until no limit is exceeded. Only motion
-    toward obstacle points is ever reduced, so the result is never faster
-    than the command. If no safe velocity is found within the pass limit,
-    zero velocity is returned, which satisfies every limit.
-
-    Points within EPSILON_DISTANCE of the drone are skipped, since the
-    direction to them is undefined.
-
-    Args:
-        commanded_velocity (np.ndarray): Velocity (vx, vy) commanded by the
-            pilot in m/s, shape (2,).
-        position (np.ndarray): Current drone position (x, y) in metres,
-            shape (2,).
-        obstacle (np.ndarray): Obstacle points, shape (M, 2). Each row is
-            (x, y) in metres.
-
-    Returns:
-        np.ndarray: Safe velocity (vx, vy) in m/s, shape (2,). Equal to the
-            commanded velocity if no adjustment was needed.
-    """
-
-    # DISTANCE CALCULATIONS:
-    # Array of displacement vectors from the drone to each point on the obstacle.
-    d_obstacle_arr = obstacle - position
-    # Array of the euclidean distances from drone to each point on the obstacle, obtained from from displacement vector array_obstacle_arr. 
-    # Obtained by taking the norm of each displacement vector (axis=-1 gives an array of norms of the vectors in the displacement array, without it it gives a norm of the entire array).
-    distance_obstacle_arr = np.linalg.norm(d_obstacle_arr, axis=-1)
-    # Check if object is outside all the points. Returns a boolean mask, one element for each point on the obstacles.
-    # True for outside the object, and False in the event the drone is at the same position (or within EPSILON_DISTANCE) of each point.
-    # The points the drone is inside are then removed from the above arrays and any further calculations. This is a design choice. Instead of throwing away the entire filter, it just
-    # ignores the point the drone is currently in, giving control to the pilot to get out of the situation, while keeping in mind all other points to avoid making the situation worse.
-    outside_object = distance_obstacle_arr > EPSILON_DISTANCE
-    # Only keeps elements that outside_object array said were True.
-    d_obstacle_arr = d_obstacle_arr[outside_object]
-    distance_obstacle_arr = distance_obstacle_arr[outside_object]
-    # Array of normalized displacement vectors using the norms just calculated to get the unit vectors pointing in the directions of each point on the obstacle.
-    # Increase shape of array distance_obstacle_arr from (x,) to (x,1), so that division is allowed to happen.
-    d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]
-
-    # PARALLEL SPEED CALCULATIONS:
-    # Array of magnitudes of the velocities parallel to the direction of each point on the obstacle. 
-    # This is obtained for a single point by taking the dot product of the commanded velocity and direction of the obstacle unit vector.
-    # With an array (matrix) of direction vectors (each row is a direction to a point), matrix-vector multiplication essentially does dot product on each row vector in the matrix.
-    # Matrix-vector mulitplication of the direction vector array and the commanded velocity is done to get an array with each element corresponding to the parallel speed towards each point.
-    speed_par_arr = d_hat_arr @ commanded_velocity
-
-    # FUTURE COLLISION CHECK:
-    # Check if the velocity has a component towards any of the points on the obstacle. This is done by checking the sign of the dot products (each element in speed_par_arr).
-    # If parallel speed towards all points are <= 0, there is no component of the commanded velocity towards any of the points on the obstacle, therefore no need to filter.
-    # Returns the commanded velocity unchanged before any further calculations.
-    if np.all(speed_par_arr <= 0):
-        return commanded_velocity
-
-    # IF THERE IS SOME COMPONENT OF VELOCITY TOWARDS A POINT:
-    # CREATE SAFETY BUFFERS:
-    # Create a buffer around every point on the obstacle (of size SAFETY_BUFFER_DISTANCE) and get the distances to each one. This creates a safe zone in the event that the drone fails to adjust in time
-    # Instead of colliding with the obstacle, it will enter the safety buffer in the even of failure avoiding collision with the obstacle.
-    # This array will now be used in calculations instead of the array of distances directly to the point.       
-    distance_buffer_arr = distance_obstacle_arr - SAFETY_BUFFER_DISTANCE
-
-    # FILTER VECLOCITY:
-    # Orignally when only one point was considered at a time (closest point), the point was considered ONLY IF it was within some threshold of time until it reaches the buffer.
-    # Now that all points are considered at once, caluclations have to be done on all points regardless of the time to buffer. 
-    # This is because after the velocity gets adjusted by the filter, these points need to be checked again as a previosuly safe point could no longer be safe.
-
-    # Create an array of maximum allowed parallel speeds towards each buffer to ensure that the time until the drone would reach that buffer using only the parallel velocity stays under the threshold.
-    # The allowed speed is calculated using v = d/t, d being the constant threshold, and d being the distance to the buffer for each point.
-    # In the event that the drone ends up inside one of the buffers, its necessary to cut of ALL parallel speed towards it, and only allow perpendicular or opposite motion relative to it.
-    # If the drone is inside the buffer, and is moving towards the obstacle, the parallel speed towards the buffer which is calculated here will be negative. In the event the parallel speed is negative,
-    # The max allowed speed will be inputted as 0 instead due to the maximum function. This way if inside the buffer, all parallel speed is cut off, and if outside, a maximum is given based on the threshold.
-    # Setting it to zero and not pushing it away is a design choice to keep the pilot mostly in control.
-    allowed_speed_par_arr = np.maximum(0, distance_buffer_arr / TIME_TO_BUFFER_THRESHOLD)
-
-    # OPTIMIZATION:
-    # There now exists an array of maximum allowed speeds for all points. The function receieves a commanded velocity. The commanded velocity needs to be adjusted so that it fits the maximum allowed
-    # parallel speeds of ALL points at once. The following is a way to find a velcoty that is close enough to the commanded velocity but also obeys all maximum parallel speed rules for all points.
-
-    # Start by setting filtered_commanded_velocity to the original commanded velcoity. (.copy() is used so that changing the filtered velocity doesn't accidently change the commanded velocity.
-    filtered_commanded_velocity = commanded_velocity.copy()
-    # Create a counter for number of loops the optimizer has gone through. This is used to stop the loop from running 'forever' in the event it can't find an optimal solution.
-    num_of_loops = 0
-    # The loop checks if all elements in the parallel speed array are greater than the respective elements in the max allowed speeds array.
-    # If there are speeds greater than the maximum they are allowed for their respective point, the loop will continue running until all speeds towards all points obey the maximum allowed.
-    # A tolerance (EPSILON_ALLOWED_SPEED) is added to the allowed speeds since the loop sets speed array values equal to the floats in allowed speeds, 
-    # which due to the way Python handles floats may come out slightly higher, causing the loop to never end since some the actual speeds may always be a hair higher than the maximum allowed.
-    while (speed_par_arr > allowed_speed_par_arr + EPSILON_ALLOWED_SPEED).any():
-        # Starts by getting an array of this differences between the actual speed and the allowed speed. 
-        # This is used to identify the elements of actual and allowed corresponding to the same point with the greatest difference, which the opitmizer will adjust the velocity to satisfy first.
-        # If the largest difference isn't first satisfied, it will always have to adjust more than once since that will always need satisfying.
-        # If it starts by doing the largest difference first hopefully that is enough to satisfy all points and it only need to loop once. 
-        diff_speed_vs_allowed = speed_par_arr - allowed_speed_par_arr
-    
-        # Argmax function returns the index of the elements in actual vs allowed speed arrays corresponding to the same point with the greatest difference.
-        greatest_diff_index = np.argmax(diff_speed_vs_allowed)
-
-        # CURRENT VELOCITY CALCULATIONS
-        # Find the current speed of the point with the greatest difference between actual and allowed speeds
-        speed_par = speed_par_arr[greatest_diff_index]
-        # Find the parallel velocity vector for that same point by multiplying that actual speed by its associated direction vector. 
-        # The only purpose of this is to find the perpendicular vector of the total velocity
-        v_par = d_hat_arr[greatest_diff_index] * speed_par
-        # Find the perpendicular velocity vector by subtracting the parallel component from the total velocity.
-        # This uses filtered_commanded_velocity, so it starts with the commanded velocity, but each iteration of the loop updates it so it changes with each loop.
-        v_perp = filtered_commanded_velocity - v_par
-     
-        # FILTERED VELOCITY CALCULATIONS
-        # Then create a filtered speed parallel to this point, and set it to the maximum allowed speed towards that point
-        filtered_speed_par = allowed_speed_par_arr[greatest_diff_index]
-        # Create a filtered parallel veclocity vector using the direction vector and the above new filtered speed
-        filtered_v_par = d_hat_arr[greatest_diff_index] * filtered_speed_par
-        # To get the final filtered velcoity, take the filtered parallel velocity vector and add back the original perpendicular component
-        # Ultimately this slows down the parallel component towards the point with the greatest difference between actual and allowed speed to the maximum allowed speed by that point,
-        # while keeping its velocity in the perpendiuclar direcion the same.
-        # This is the new velocity that follows the rule of the point with the greatest difference
-        filtered_commanded_velocity = filtered_v_par + v_perp
-
-        # A new parallel speed array is now created by again doing matrix-vector multiplication with direction vectors towards all points and the new filtered velocity
-        # This gives the new parallel speeds towards all points after the filtering has occured.
-        # If all speeds in the speed array are now less than their respective maximum allowed speeds, the loop ends, 
-        # as it found a velocity closest to what the pilot commanded that staysfies the rules from all points
-        # If the rules are still unsatisfied (speeds are greater than their respective allowed), the loop will run again and again until the conditions are met, and a valid velocity is found
-        speed_par_arr = d_hat_arr @ filtered_commanded_velocity
-
-        # Every iteration of the loop increases number of loops by 1.
-        # In the event that the loop has iterated over 100 times, the function simply returns zero velocity.
-        # This is done to avoid the loop going on forever in the event it can't find a solution that satisfies all rules.
-        # Returning zero velocity allows the pilot to change the velocity command on their own instead of stalling forever or giving a suboptimal command.
-        num_of_loops += 1
-        if num_of_loops > 100:
-            return np.array([0,0])
-
-    # If all failsafes passed, and the optimizer finished running successfully, return the filtered_commanded_velocity the optimizer found.
-    return filtered_commanded_velocity        
 
 # REALISM FUNCTIONS:
 def add_noise(obstacle, std_dev, rng):
@@ -408,6 +264,152 @@ def add_delay(positions_arr, obstacle_log, mask_log, delay_steps, step):
     delayed_fov_obstacle_arr = delayed_obstacle_arr[delayed_mask_arr]
     # Ultimately the delayed position and delayed obstacle array only containing points in the drones fov are returned
     return delayed_position, delayed_fov_obstacle_arr
+
+
+# SAFETY FILTER:
+def safety_filter(commanded_velocity, position, obstacle):
+    """Limit the commanded velocity so the drone stays out of every safety buffer.
+
+    Each obstacle point sets a limit on how fast the drone may move toward
+    it: (distance to its buffer) / TIME_TO_BUFFER_THRESHOLD, and never below
+    zero. Inside a point's buffer the limit is zero, so the drone cannot get
+    any closer to it (freeze); sideways and backwards motion are allowed.
+
+    Starting from the commanded velocity, the most-violated limit is fixed
+    by removing the excess speed toward that point, then every point is
+    checked again. This repeats until no limit is exceeded. Only motion
+    toward obstacle points is ever reduced, so the result is never faster
+    than the command. If no safe velocity is found within the pass limit,
+    zero velocity is returned, which satisfies every limit.
+
+    Points within EPSILON_DISTANCE of the drone are skipped, since the
+    direction to them is undefined.
+
+    Args:
+        commanded_velocity (np.ndarray): Velocity (vx, vy) commanded by the
+            pilot in m/s, shape (2,).
+        position (np.ndarray): Current drone position (x, y) in metres,
+            shape (2,).
+        obstacle (np.ndarray): Obstacle points, shape (M, 2). Each row is
+            (x, y) in metres.
+
+    Returns:
+        np.ndarray: Safe velocity (vx, vy) in m/s, shape (2,). Equal to the
+            commanded velocity if no adjustment was needed.
+    """
+
+    # DISTANCE CALCULATIONS:
+    # Array of displacement vectors from the drone to each point on the obstacle.
+    d_obstacle_arr = obstacle - position
+    # Array of the euclidean distances from drone to each point on the obstacle, obtained from from displacement vector array_obstacle_arr. 
+    # Obtained by taking the norm of each displacement vector (axis=-1 gives an array of norms of the vectors in the displacement array, without it it gives a norm of the entire array).
+    distance_obstacle_arr = np.linalg.norm(d_obstacle_arr, axis=-1)
+    # Check if object is outside all the points. Returns a boolean mask, one element for each point on the obstacles.
+    # True for outside the object, and False in the event the drone is at the same position (or within EPSILON_DISTANCE) of each point.
+    # The points the drone is inside are then removed from the above arrays and any further calculations. This is a design choice. Instead of throwing away the entire filter, it just
+    # ignores the point the drone is currently in, giving control to the pilot to get out of the situation, while keeping in mind all other points to avoid making the situation worse.
+    outside_object = distance_obstacle_arr > EPSILON_DISTANCE
+    # Only keeps elements that outside_object array said were True.
+    d_obstacle_arr = d_obstacle_arr[outside_object]
+    distance_obstacle_arr = distance_obstacle_arr[outside_object]
+    # Array of normalized displacement vectors using the norms just calculated to get the unit vectors pointing in the directions of each point on the obstacle.
+    # Increase shape of array distance_obstacle_arr from (x,) to (x,1), so that division is allowed to happen.
+    d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]
+
+    # PARALLEL SPEED CALCULATIONS:
+    # Array of magnitudes of the velocities parallel to the direction of each point on the obstacle. 
+    # This is obtained for a single point by taking the dot product of the commanded velocity and direction of the obstacle unit vector.
+    # With an array (matrix) of direction vectors (each row is a direction to a point), matrix-vector multiplication essentially does dot product on each row vector in the matrix.
+    # Matrix-vector mulitplication of the direction vector array and the commanded velocity is done to get an array with each element corresponding to the parallel speed towards each point.
+    speed_par_arr = d_hat_arr @ commanded_velocity
+
+    # FUTURE COLLISION CHECK:
+    # Check if the velocity has a component towards any of the points on the obstacle. This is done by checking the sign of the dot products (each element in speed_par_arr).
+    # If parallel speed towards all points are <= 0, there is no component of the commanded velocity towards any of the points on the obstacle, therefore no need to filter.
+    # Returns the commanded velocity unchanged before any further calculations.
+    if np.all(speed_par_arr <= 0):
+        return commanded_velocity
+
+    # IF THERE IS SOME COMPONENT OF VELOCITY TOWARDS A POINT:
+    # CREATE SAFETY BUFFERS:
+    # Create a buffer around every point on the obstacle (of size SAFETY_BUFFER_DISTANCE) and get the distances to each one. This creates a safe zone in the event that the drone fails to adjust in time
+    # Instead of colliding with the obstacle, it will enter the safety buffer in the even of failure avoiding collision with the obstacle.
+    # This array will now be used in calculations instead of the array of distances directly to the point.       
+    distance_buffer_arr = distance_obstacle_arr - SAFETY_BUFFER_DISTANCE
+
+    # FILTER VECLOCITY:
+    # Orignally when only one point was considered at a time (closest point), the point was considered ONLY IF it was within some threshold of time until it reaches the buffer.
+    # Now that all points are considered at once, caluclations have to be done on all points regardless of the time to buffer. 
+    # This is because after the velocity gets adjusted by the filter, these points need to be checked again as a previosuly safe point could no longer be safe.
+
+    # Create an array of maximum allowed parallel speeds towards each buffer to ensure that the time until the drone would reach that buffer using only the parallel velocity stays under the threshold.
+    # The allowed speed is calculated using v = d/t, d being the constant threshold, and d being the distance to the buffer for each point.
+    # In the event that the drone ends up inside one of the buffers, its necessary to cut of ALL parallel speed towards it, and only allow perpendicular or opposite motion relative to it.
+    # If the drone is inside the buffer, and is moving towards the obstacle, the parallel speed towards the buffer which is calculated here will be negative. In the event the parallel speed is negative,
+    # The max allowed speed will be inputted as 0 instead due to the maximum function. This way if inside the buffer, all parallel speed is cut off, and if outside, a maximum is given based on the threshold.
+    # Setting it to zero and not pushing it away is a design choice to keep the pilot mostly in control.
+    allowed_speed_par_arr = np.maximum(0, distance_buffer_arr / TIME_TO_BUFFER_THRESHOLD)
+
+    # OPTIMIZATION:
+    # There now exists an array of maximum allowed speeds for all points. The function receieves a commanded velocity. The commanded velocity needs to be adjusted so that it fits the maximum allowed
+    # parallel speeds of ALL points at once. The following is a way to find a velcoty that is close enough to the commanded velocity but also obeys all maximum parallel speed rules for all points.
+
+    # Start by setting filtered_commanded_velocity to the original commanded velcoity. (.copy() is used so that changing the filtered velocity doesn't accidently change the commanded velocity.
+    filtered_commanded_velocity = commanded_velocity.copy()
+    # Create a counter for number of loops the optimizer has gone through. This is used to stop the loop from running 'forever' in the event it can't find an optimal solution.
+    num_of_loops = 0
+    # The loop checks if all elements in the parallel speed array are greater than the respective elements in the max allowed speeds array.
+    # If there are speeds greater than the maximum they are allowed for their respective point, the loop will continue running until all speeds towards all points obey the maximum allowed.
+    # A tolerance (EPSILON_ALLOWED_SPEED) is added to the allowed speeds since the loop sets speed array values equal to the floats in allowed speeds, 
+    # which due to the way Python handles floats may come out slightly higher, causing the loop to never end since some the actual speeds may always be a hair higher than the maximum allowed.
+    while (speed_par_arr > allowed_speed_par_arr + EPSILON_ALLOWED_SPEED).any():
+        # Starts by getting an array of this differences between the actual speed and the allowed speed. 
+        # This is used to identify the elements of actual and allowed corresponding to the same point with the greatest difference, which the opitmizer will adjust the velocity to satisfy first.
+        # If the largest difference isn't first satisfied, it will always have to adjust more than once since that will always need satisfying.
+        # If it starts by doing the largest difference first hopefully that is enough to satisfy all points and it only need to loop once. 
+        diff_speed_vs_allowed = speed_par_arr - allowed_speed_par_arr
+    
+        # Argmax function returns the index of the elements in actual vs allowed speed arrays corresponding to the same point with the greatest difference.
+        greatest_diff_index = np.argmax(diff_speed_vs_allowed)
+
+        # CURRENT VELOCITY CALCULATIONS
+        # Find the current speed of the point with the greatest difference between actual and allowed speeds
+        speed_par = speed_par_arr[greatest_diff_index]
+        # Find the parallel velocity vector for that same point by multiplying that actual speed by its associated direction vector. 
+        # The only purpose of this is to find the perpendicular vector of the total velocity
+        v_par = d_hat_arr[greatest_diff_index] * speed_par
+        # Find the perpendicular velocity vector by subtracting the parallel component from the total velocity.
+        # This uses filtered_commanded_velocity, so it starts with the commanded velocity, but each iteration of the loop updates it so it changes with each loop.
+        v_perp = filtered_commanded_velocity - v_par
+     
+        # FILTERED VELOCITY CALCULATIONS
+        # Then create a filtered speed parallel to this point, and set it to the maximum allowed speed towards that point
+        filtered_speed_par = allowed_speed_par_arr[greatest_diff_index]
+        # Create a filtered parallel veclocity vector using the direction vector and the above new filtered speed
+        filtered_v_par = d_hat_arr[greatest_diff_index] * filtered_speed_par
+        # To get the final filtered velcoity, take the filtered parallel velocity vector and add back the original perpendicular component
+        # Ultimately this slows down the parallel component towards the point with the greatest difference between actual and allowed speed to the maximum allowed speed by that point,
+        # while keeping its velocity in the perpendiuclar direcion the same.
+        # This is the new velocity that follows the rule of the point with the greatest difference
+        filtered_commanded_velocity = filtered_v_par + v_perp
+
+        # A new parallel speed array is now created by again doing matrix-vector multiplication with direction vectors towards all points and the new filtered velocity
+        # This gives the new parallel speeds towards all points after the filtering has occured.
+        # If all speeds in the speed array are now less than their respective maximum allowed speeds, the loop ends, 
+        # as it found a velocity closest to what the pilot commanded that staysfies the rules from all points
+        # If the rules are still unsatisfied (speeds are greater than their respective allowed), the loop will run again and again until the conditions are met, and a valid velocity is found
+        speed_par_arr = d_hat_arr @ filtered_commanded_velocity
+
+        # Every iteration of the loop increases number of loops by 1.
+        # In the event that the loop has iterated over 100 times, the function simply returns zero velocity.
+        # This is done to avoid the loop going on forever in the event it can't find a solution that satisfies all rules.
+        # Returning zero velocity allows the pilot to change the velocity command on their own instead of stalling forever or giving a suboptimal command.
+        num_of_loops += 1
+        if num_of_loops > 100:
+            return np.array([0,0])
+
+    # If all failsafes passed, and the optimizer finished running successfully, return the filtered_commanded_velocity the optimizer found.
+    return filtered_commanded_velocity        
 
 
 # FLIGHT SIMULATION:
