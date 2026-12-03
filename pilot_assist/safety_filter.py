@@ -23,7 +23,7 @@ def safety_filter(commanded_velocity, position, obstacle):
     by removing the excess speed toward that point, then every point is
     checked again. This repeats until no limit is exceeded. Only motion
     toward obstacle points is ever reduced, so the result is never faster
-    than the command. If no safe velocity is found within the pass limit,
+    than the command. If no safe velocity is found within MAX_FILTER_PASSES,
     zero velocity is returned, which satisfies every limit.
 
     Also returns an influence mask marking the points that shaped the
@@ -32,7 +32,8 @@ def safety_filter(commanded_velocity, position, obstacle):
     points would change the result; removing any other point would not.
     Points that were violated by the command but fixed for free when
     another point was fixed are not marked. The mask is all False when no
-    adjustment was needed, and also when the pass limit was hit.
+    adjustment was needed. If the pass limit is hit, the points whose limit
+    is zero (inside their buffer) are marked, since those forced the stop.
 
     Points within EPSILON_DISTANCE of the drone are skipped, since the
     direction to them is undefined; they are never marked as influential.
@@ -62,27 +63,28 @@ def safety_filter(commanded_velocity, position, obstacle):
     d_obstacle_arr = d_obstacle_arr[outside_object]
     distance_obstacle_arr = distance_obstacle_arr[outside_object]
     # [:, np.newaxis]: (M,) to (M,1), so that each row is divided by its own distance
-    d_hat_arr = (
-        d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]
-    )  # (M, 2), m, (x, y)
+    d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]  # (M, 2), (x, y)
 
     # PARALLEL SPEED CALCULATION:
     # Closing speed toward each point (positive -> moving toward it)
     speed_par_arr = d_hat_arr @ commanded_velocity  # (M,), m/s
 
     # FUTURE COLLISION CHECK:
-    # If velocity is not in the direction of any points, return the velocity as it is along with influential points (all False)
+    # If velocity is not in the direction of any points, return the velocity
+    # as it is along with influential points (all False)
     if np.all(speed_par_arr <= 0):
         return commanded_velocity, np.zeros(obstacle.shape[0], dtype=bool)
 
     # MOVING TOWARDS AT LEAST ONE POINT:
     # CREATE SAFETY BUFFERS:
-    # Add buffer around each point. Extra margin so a late or imperfect correction ends up in the buffer, not the obstacle
+    # Add buffer around each point. Extra margin so a late or imperfect
+    # correction ends up in the buffer, not the obstacle
     distance_buffer_arr = distance_obstacle_arr - SAFETY_BUFFER_DISTANCE  # (M,), m
 
     # FILTER VELOCITY:
     # Allowed closing speed = (distance to buffer) / T. Inside the buffer that
-    # distance is negative, so clamp to 0: freeze towards the object, but never push away (pilot stays in control)
+    # distance is negative, so clamp to 0: freeze towards the object, but never
+    # push away (pilot stays in control)
     allowed_speed_par_arr = np.maximum(
         0, distance_buffer_arr / TIME_TO_BUFFER_THRESHOLD
     )  # (M,), m/s
@@ -91,12 +93,12 @@ def safety_filter(commanded_velocity, position, obstacle):
     # Adjust the commanded velocity until every limit is met, by repeatedly fixing the
     # most-violated one (safe, but not always the closest safe velocity)
 
-    # Starts from the pilot's command; each pass then refines this
-    # .copy(): changing the filtered velocity doesn't accidentally change the commanded velocity
+    # .copy(): changing the filtered velocity doesn't change the commanded one
     filtered_commanded_velocity = commanded_velocity.copy()
 
     num_of_loops = 0
-    # Loop while any speed is greater than its limit. Tolerance stops float rounding from looping forever
+    # Loop while any speed is greater than its limit. Tolerance stops float
+    # rounding from looping forever
     while (speed_par_arr > allowed_speed_par_arr + EPSILON_ALLOWED_SPEED).any():
         diff_speed_vs_allowed = speed_par_arr - allowed_speed_par_arr
 
@@ -118,13 +120,14 @@ def safety_filter(commanded_velocity, position, obstacle):
         speed_par_arr = d_hat_arr @ filtered_commanded_velocity
 
         num_of_loops += 1
-        # In the event the solver doesn't find a safe velocity in the max number of passes,
-        # set the velocity to zero and recheck the closing speeds. Now it will pass all checks, ending the loop
+        # Give up after max loops: zero velocity satisfies every limit,
+        # so now it will pass all checks, ending the loop
         if num_of_loops > MAX_FILTER_PASSES:
             filtered_commanded_velocity = np.zeros(2)
             speed_par_arr = d_hat_arr @ filtered_commanded_velocity
 
-    # If a point's closing speed is at its limit (within some tolerance), it influenced the filter
+    # If a point's closing speed is at its limit (within some tolerance),
+    # it influenced the filter
     influence_point_mask = (
         speed_par_arr >= allowed_speed_par_arr - EPSILON_ALLOWED_SPEED
     )

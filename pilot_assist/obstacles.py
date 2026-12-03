@@ -22,7 +22,8 @@ def build_wall(start_pos, end_pos):
         np.ndarray: Points along the wall, shape (M, 2), where M is the
             number of points. Each row is (x, y) in metres.
     """
-    # Convert python lists/tuples to NumPy arrays. NumPy arrays pass through unchanged
+    # Convert python lists/tuples to NumPy arrays.
+    # NumPy arrays pass through unchanged
     start_pos = np.asarray(start_pos, dtype=float)
     end_pos = np.asarray(end_pos, dtype=float)
 
@@ -56,7 +57,7 @@ def polygon(*points):
     """
     sides_ls = []
     for index in range(len(points)):
-        # Modulo allows the final point to loop back around to the first argument to close the polygon
+        # Modulo wraps the last corner back to the first, closing the polygon
         side_arr = build_wall(points[index], points[(index + 1) % len(points)])
         sides_ls.append(side_arr)
     polygon_arr = np.concatenate(sides_ls)

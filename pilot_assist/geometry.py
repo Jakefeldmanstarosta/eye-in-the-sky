@@ -23,6 +23,6 @@ def get_distances(obstacle, position):
                 the drone to each point, shape (M,), in metres.
     """
     d_obstacle_arr = obstacle - position
-    # axis=-1 gives one norm per row (displacement vector), not one for the entire array
+    # axis=-1 gives one norm per row, not one for the entire array
     distance_obstacle_arr = np.linalg.norm(d_obstacle_arr, axis=-1)
     return d_obstacle_arr, distance_obstacle_arr

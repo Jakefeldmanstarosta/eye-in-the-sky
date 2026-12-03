@@ -35,28 +35,30 @@ def plot(
     used. They are the same points, with a different noise draw.
 
     Args:
-        positions (np.ndarray): Position of the drone at each time step,
-            shape (N, 2), in metres.
-        commanded_velocities (np.ndarray): Velocity commanded by the pilot
-            during each step, shape (N - 1, 2), in m/s.
-        filtered_velocities (np.ndarray): Velocity actually used after the
-            safety filter, shape (N - 1, 2), in m/s.
+        positions_arr (np.ndarray): Position of the drone at each time
+            step, shape (N, 2), in metres.
+        commanded_velocities_log (np.ndarray): Velocity commanded by the
+            pilot during each step, shape (N - 1, 2), in m/s.
+        filtered_velocities_log (np.ndarray): Velocity actually used
+            after the safety filter, shape (N - 1, 2), in m/s.
         time_arr (np.ndarray): Time in seconds at the start of each step,
             shape (N - 1,). Used as the x-axis of the velocity panels.
         real_obstacle (np.ndarray): True obstacle points, shape (M, 2), in
             metres.
         noisy_obstacle (np.ndarray): Noisy obstacle readings at each step,
             shape (N - 1, M, 2), in metres.
-        seen_mask (np.ndarray): Visibility mask at each step, shape
-            (N - 1, M). True where the reading was visible to the drone.
-        influence_mask (np.ndarray): Influence mask at each step, shape
-            (N - 1, M). True where the point shaped the filtered velocity.
+        seen_mask_log (np.ndarray): Visibility mask at each step, shape
+            (N - 1, M). True where the reading was seen by the drone.
+        influence_mask_log (np.ndarray): Influence mask at each step,
+            shape (N - 1, M). True where the point shaped the filtered
+            velocity.
         unseen_points (bool): If True, also plot the readings the drone
-            did not see, in grey.
+            did not see, in grey. Defaults to True.
         velocity_graphs (bool): If True, plot the velocity panels; if
             False, only the top row is drawn. Defaults to True.
     """
-    # Setting squeeze to false keeps it a (1,2) shape instead of (2,), allowing for indices like [0,0] even when there is only one row
+    # Setting squeeze to false keeps it a (1,2) shape instead of (2,),
+    # allowing for indices like [0,0] even when there is only one row
     # Height scales with nrows so panels stay same size
     nrows = 2 if velocity_graphs else 1
     fig, axs = plt.subplots(
@@ -64,8 +66,8 @@ def plot(
     )
 
     # DRONE POSITION / OBSTACLE GRAPH (REALITY):
-    # Slice the position array by columns, taking the columns of x and y positions through time
-    # Y on the horizontal axis, X on the verticle (drone convention)
+    # Slice the position array by column, taking the columns of x and y positions
+    # through time. y on the horizontal axis, x on the vertical (drone convention)
     axs[0, 0].plot(
         positions_arr[:, 1],
         positions_arr[:, 0],
@@ -152,7 +154,7 @@ def plot(
     axs[0, 1].set_ylabel("X Position [m]")
     axs[0, 1].axis("equal")
     axs[0, 1].grid(True)
-    # Change the legend images for the dots (legend uses properties from the plot by default)
+    # Change the legend images for the dots
     legend = axs[0, 1].legend()
     for item in legend.legend_handles:
         item.set_alpha(1)

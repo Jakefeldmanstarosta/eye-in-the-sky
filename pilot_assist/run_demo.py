@@ -6,7 +6,8 @@ from visual import plot
 from safety_filter import safety_filter
 from pilots import diagonal
 
-IDEAL = {}  # Perfect sensor: fly's defaults (no noise, 360 degree view, infinite range, no delay)
+# Perfect sensor: fly's defaults (no noise, 360 degree view, infinite range, no delay)
+IDEAL = {}
 REALISTIC = {
     "noise_level": 0.1,
     "growth_rate": 0.05,
