@@ -13,14 +13,18 @@ def build_wall(start_pos, end_pos):
     and end positions are included.
 
     Args:
-        start_pos (np.ndarray): Start of the wall (x, y) in metres,
-            shape (2,).
-        end_pos (np.ndarray): End of the wall (x, y) in metres, shape (2,).
+        start_pos (array-like): Start of the wall (x, y) in metres, e.g.
+            a tuple, list or array of length 2.
+        end_pos (array-like): End of the wall (x, y) in metres, length 2.
 
     Returns:
         np.ndarray: Points along the wall, shape (M, 2), where M is the
             number of points. Each row is (x, y) in metres.
     """
+    # Convert python lists/tuples to NumPy arrays. NumPy arrays pass through unchanged
+    start_pos = np.asarray(start_pos, dtype=float)
+    end_pos = np.asarray(end_pos, dtype=float)
+
     wall_length = np.linalg.norm(end_pos - start_pos)  # (m)
 
     # n points makes n-1 gaps: d = L / (n - 1) -> n = (L / d) + 1, rounded up
@@ -39,9 +43,10 @@ def polygon(*points):
     appears twice in the result; this has no effect on the filter.
 
     Args:
-        *points (np.ndarray): Corner points in order around the perimeter
-            (clockwise or anticlockwise), each shape (2,) as (x, y) in
-            metres. At least 3 are needed for a closed shape.
+        *points (array-like): Corner points in order around the perimeter
+            (clockwise or anticlockwise), each (x, y) in metres, e.g. a
+            tuple, list or array of length 2. At least 3 are needed for a
+            closed shape.
 
     Returns:
         np.ndarray: Obstacle points around the whole perimeter, shape
