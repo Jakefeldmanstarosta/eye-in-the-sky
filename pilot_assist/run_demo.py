@@ -29,7 +29,7 @@ if __name__ == "__main__":
         influence_mask_log,
     ) = fly(
         dt=0.1,
-        duration=12,
+        duration=13,
         pilot=diagonal,
         safety_filter=safety_filter,
         obstacle=poly,
