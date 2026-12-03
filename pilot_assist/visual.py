@@ -113,6 +113,19 @@ def plot(
         alpha=0.3,
     )
 
+    if unseen_points:
+        # Invert the mask and plot the points that were not seen in grey
+        unseen_fov_obstacle = noisy_obstacle[~seen_mask_log]
+        axs[0, 1].plot(
+            unseen_fov_obstacle[:, 1],
+            unseen_fov_obstacle[:, 0],
+            "o",
+            color="tab:grey",
+            label="Unseen Obstacle Points",
+            markersize=1,
+            alpha=0.1,
+        )
+
     # Plot points that influenced the drone's velocity in green
     influence_obstacle = noisy_obstacle[influence_mask_log]
     axs[0, 1].plot(
@@ -133,19 +146,6 @@ def plot(
         label="Real Obstacle",
         linewidth=1,
     )
-
-    if unseen_points:
-        # Invert the mask and plot the points that were not seen in grey
-        unseen_fov_obstacle = noisy_obstacle[~seen_mask_log]
-        axs[0, 1].plot(
-            unseen_fov_obstacle[:, 1],
-            unseen_fov_obstacle[:, 0],
-            "o",
-            color="tab:grey",
-            label="Unseen Obstacle Points",
-            markersize=1,
-            alpha=0.1,
-        )
 
     axs[0, 1].set_title("What The Drone Sees")
     axs[0, 1].set_xlabel("Y Position [m]")
