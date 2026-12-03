@@ -2,21 +2,6 @@
 
 import numpy as np
 
-def forward_then_right(time):
-    """Fly forward at 1 m/s for 5 s, then right at 1 m/s.
-
-    Args:
-        time (float): Current time in seconds.
-
-    Returns:
-        np.ndarray: Commanded velocity (vx, vy) in m/s, shape (2,).
-    """
-    if time < 5:
-        velocity = np.array([1,0])
-    else:
-        velocity = np.array([0,1])
-    return velocity
-
 def straight(time):
     """Fly straight forward at 2 m/s; ignores time.
 
@@ -39,4 +24,19 @@ def diagonal(time):
         np.ndarray: Commanded velocity (vx, vy) in m/s, shape (2,).
     """
     velocity = np.array([2,1])
+    return velocity
+
+def forward_then_right(time):
+    """Fly forward at 1 m/s for 5 s, then right at 1 m/s.
+
+    Args:
+        time (float): Current time in seconds.
+
+    Returns:
+        np.ndarray: Commanded velocity (vx, vy) in m/s, shape (2,).
+    """
+    if time < 5:
+        velocity = np.array([1,0])
+    else:
+        velocity = np.array([0,1])
     return velocity
