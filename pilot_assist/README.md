@@ -56,7 +56,7 @@ pilots.py          example pilot inputs (time -> commanded velocity)
 sensor.py          ray noise, field of view and range, delay
 safety_filter.py   the safety filter
 sim.py             flight simulation loop
-viz.py             plots and animation
+visual.py             plots and animation
 run_demo.py        example run
 ```
 
