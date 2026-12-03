@@ -61,7 +61,7 @@ def safety_filter(commanded_velocity, position, obstacle):
     d_obstacle_arr = d_obstacle_arr[outside_object]
     distance_obstacle_arr = distance_obstacle_arr[outside_object]
     # [:, np.newaxis]: (M,) to (M,1), so that each row is divided by its own distance
-    d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]  # (M,2), m, (x,y)
+    d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]  # (M, 2), m, (x, y)
 
     # PARALLEL SPEED CALCULATION:
     # Closing speed toward each point (positive -> moving toward it)

@@ -89,13 +89,13 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_seed=0, noise_level=
     # MOTION:
     # +1: positions at both t = 0 and t = duration (n intervals, n + 1 points)
     steps = round((duration / dt) + 1)
-    positions_arr = np.zeros((steps, 2))  # (steps, 2), m, (x,y).
+    positions_arr = np.zeros((steps, 2))  # (steps, 2), m, (x, y).
     positions_arr[0] = starting_position
 
 
     # VELOCITY LOGS (FOR PLOTTING):
     # steps - 1: one velocity per interval between positions
-    commanded_velocities_log = np.zeros((steps - 1, 2))  # (steps-1,2), m/s, (v_x,v_y)
+    commanded_velocities_log = np.zeros((steps - 1, 2))  # (steps-1,2), m/s, (vx, vy)
     filtered_velocities_log = np.zeros((steps - 1, 2))
     # Not np.arange(0, duration, dt): repeatedly adding a float dt can drift
     # Multiplying integers once by dt will not.
@@ -108,7 +108,7 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_seed=0, noise_level=
     # Fixed seed: every run gets the same noise, so results are repeatable
     rng = np.random.default_rng(seed=noise_seed)
     # Logs a different array of noisy obstacle positions for each step in time (seen or not). Used for plotting and delay
-    noisy_obstacle_log = np.zeros((steps - 1, *obstacle.shape)) # (steps - 1, M, 2), m, (x,y)
+    noisy_obstacle_log = np.zeros((steps - 1, *obstacle.shape)) # (steps - 1, M, 2), m, (x, y)
 
     # FOV:
     # Set default camera direction: When velocity is zero, previous camera direction is used. If zero on the first iteration this will be used as there is no previous
@@ -129,14 +129,14 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_seed=0, noise_level=
     for step in range(1, steps):
         # GET VELOCITY/SPEED:
         elapsed_time = (dt * step) - dt  # Time at previous position (point being stepped from)
-        commanded_velocity = pilot(elapsed_time)  # (2,), m/s, (v_x,v_y)
+        commanded_velocity = pilot(elapsed_time)  # (2,), m/s, (vx, vy)
         commanded_speed = np.linalg.norm(commanded_velocity)  # m/s
 
 
         # REALISM:
         # NOISE:
         # Measured from the position being stepped from
-        noisy_obstacle_arr = add_noise(obstacle, positions_arr[step-1], noise_level, growth_rate, rng)  # (M, 2), m, (x,y)
+        noisy_obstacle_arr = add_noise(obstacle, positions_arr[step-1], noise_level, growth_rate, rng)  # (M, 2), m, (x, y)
 
         #FOV:
         # If commanded speed is non-zero (within some tolerance), camera direction becomes the direction of the velocity.

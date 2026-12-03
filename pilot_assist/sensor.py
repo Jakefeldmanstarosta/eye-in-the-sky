@@ -47,7 +47,7 @@ def add_noise(obstacle, position, std_dev, growth_rate, rng):
 
     noise = rng.normal(loc=0, scale=std_dev_arr, size=obstacle.shape[0]) # (M,), m: one distance error per point
 
-    ray_direction_noise = noise[:,np.newaxis] * d_hat_arr  # (M, 2), m, (x,y) offsets
+    ray_direction_noise = noise[:,np.newaxis] * d_hat_arr  # (M, 2), m, (x, y) offsets
     
     noisy_obstacle = obstacle + ray_direction_noise
 
@@ -87,12 +87,12 @@ def add_fov(obstacle, position, camera_direction, fov_angle, fov_range):
         np.ndarray: Boolean mask of shape (M,). True where the point is
             visible, False where it is not.
     """
-    d_obstacle_arr, distance_obstacle_arr = get_distances(obstacle, position)  # (M,2), (M,)
+    d_obstacle_arr, distance_obstacle_arr = get_distances(obstacle, position)  # (M, 2), (M,)
     # Allowing 360 to be passed results in situation where the threshold becomes cos(180) = -1. Dot product could come out slightly lower than -1 being a float
     # This puts it below the threshold and it won't be seen. While this can happen on the boundary of any fov, the point of 360 is to see all points, so this ensures that
     if fov_angle < 360:
         # Inside if statement because the else statement doesn't need directions
-        d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]  # (M,2)
+        d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]  # (M, 2)
 
         fov_rad = np.deg2rad(fov_angle)
 
