@@ -2,6 +2,8 @@
 
 ![Demo flight](media/demo_with_velocity_graphs.png)
 
+*Diagonal pilot command past a polygon, with 90° FOV, 10 m range, distance-scaled ray noise and 0.3 s delay. Green points are the ones that shaped the filtered velocity.*
+
 A 2D Python simulator for a **pilot-assist safety filter** for a quadcopter. The pilot stays in control: the filter leaves their command alone when it's safe, and only removes the part of it that would bring the drone too close to an obstacle. It does nothing far from obstacles and acts strongly close to them.
 
 This is a prototype of the guidance logic for the QMIND Quadcopter Computer Vision project (with ARA Robotics), where a single camera and a depth model provide obstacle points in real time.
