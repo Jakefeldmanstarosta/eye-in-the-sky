@@ -2,14 +2,24 @@
 
 import numpy as np
 from config import EPSILON_ZERO_VELOCITY
-from sensor import (
-    add_noise,
-    add_fov,
-    add_delay
-)
+from sensor import add_noise, add_fov, add_delay
+
 
 # FLIGHT SIMULATION:
-def fly(dt, duration, pilot, safety_filter, obstacle, noise_seed=0, noise_level=0, growth_rate=0, fov_angle=360, fov_range=np.inf, delay=0, starting_position=(0,0)):
+def fly(
+    dt,
+    duration,
+    pilot,
+    safety_filter,
+    obstacle,
+    noise_seed=0,
+    noise_level=0,
+    growth_rate=0,
+    fov_angle=360,
+    fov_range=np.inf,
+    delay=0,
+    starting_position=(0, 0),
+):
     """Simulate the flight of the drone using commanded velocities from a pilot.
 
     Each step: the pilot gives a commanded velocity; the camera turns to
@@ -92,7 +102,6 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_seed=0, noise_level=
     positions_arr = np.zeros((steps, 2))  # (steps, 2), m, (x, y).
     positions_arr[0] = starting_position
 
-
     # VELOCITY LOGS (FOR PLOTTING):
     # steps - 1: one velocity per interval between positions
     commanded_velocities_log = np.zeros((steps - 1, 2))  # (steps-1,2), m/s, (vx, vy)
@@ -101,80 +110,100 @@ def fly(dt, duration, pilot, safety_filter, obstacle, noise_seed=0, noise_level=
     # Multiplying integers once by dt will not.
     time_arr = np.arange(0, steps - 1) * dt  # (steps - 1,), s
 
-
     # REALISM:
     # NOISE:
     # Created once outside the loop: each step draws from new noise
     # Fixed seed: every run gets the same noise, so results are repeatable
     rng = np.random.default_rng(seed=noise_seed)
     # Logs a different array of noisy obstacle positions for each step in time (seen or not). Used for plotting and delay
-    noisy_obstacle_log = np.zeros((steps - 1, *obstacle.shape)) # (steps - 1, M, 2), m, (x, y)
+    noisy_obstacle_log = np.zeros(
+        (steps - 1, *obstacle.shape)
+    )  # (steps - 1, M, 2), m, (x, y)
 
     # FOV:
     # Set default camera direction: When velocity is zero, previous camera direction is used. If zero on the first iteration this will be used as there is no previous
-    camera_direction = np.array([1,0])
+    camera_direction = np.array([1, 0])
     # Logs fov mask created in each iteration, stores which points the drone saw at each point in time. Used for plotting and delay
-    seen_mask_log = np.zeros((steps - 1, obstacle.shape[0]), dtype=bool)  # (steps - 1, M), bool
-    
+    seen_mask_log = np.zeros(
+        (steps - 1, obstacle.shape[0]), dtype=bool
+    )  # (steps - 1, M), bool
+
     # DELAY:
     delay_steps = round(delay / dt)  # seconds to nearest whole number of steps
 
-
     # INFLUENCE POINTS:
     # Logs influence mask created in each iteration, stores which points had an effect on the drone's velocity at each point in time. Used only for plotting
-    influence_mask_log = np.zeros((steps - 1, obstacle.shape[0]), dtype=bool)  # (steps - 1, M), bool
-
+    influence_mask_log = np.zeros(
+        (steps - 1, obstacle.shape[0]), dtype=bool
+    )  # (steps - 1, M), bool
 
     # Simulate motion through time. Each step computes position[step] from position[step-1]. Initial position is already given
     for step in range(1, steps):
         # GET VELOCITY/SPEED:
-        elapsed_time = (dt * step) - dt  # Time at previous position (point being stepped from)
+        elapsed_time = (
+            dt * step
+        ) - dt  # Time at previous position (point being stepped from)
         commanded_velocity = pilot(elapsed_time)  # (2,), m/s, (vx, vy)
         commanded_speed = np.linalg.norm(commanded_velocity)  # m/s
-
 
         # REALISM:
         # NOISE:
         # Measured from the position being stepped from
-        noisy_obstacle_arr = add_noise(obstacle, positions_arr[step-1], noise_level, growth_rate, rng)  # (M, 2), m, (x, y)
+        noisy_obstacle_arr = add_noise(
+            obstacle, positions_arr[step - 1], noise_level, growth_rate, rng
+        )  # (M, 2), m, (x, y)
 
-        #FOV:
+        # FOV:
         # If commanded speed is non-zero (within some tolerance), camera direction becomes the direction of the velocity.
         # If zero (within some tolerance), keep the previous direction
         if commanded_speed > EPSILON_ZERO_VELOCITY:
             camera_direction = commanded_velocity / commanded_speed
         # Stores which noisy points were in the fov
-        seen_noisy_obstacle_mask = add_fov(noisy_obstacle_arr, positions_arr[step-1], camera_direction, fov_angle, fov_range)  # (M,), bool
+        seen_noisy_obstacle_mask = add_fov(
+            noisy_obstacle_arr,
+            positions_arr[step - 1],
+            camera_direction,
+            fov_angle,
+            fov_range,
+        )  # (M,), bool
 
         # DELAY:
         # Update logs first: add_delay reads this step's entry when delay is 0
-        noisy_obstacle_log[step-1] = noisy_obstacle_arr
-        seen_mask_log[step-1] = seen_noisy_obstacle_mask
+        noisy_obstacle_log[step - 1] = noisy_obstacle_arr
+        seen_mask_log[step - 1] = seen_noisy_obstacle_mask
         # Snapshot from delay_steps ago. position, visible noisy points, and the mask that chose them.
-        delayed_position, delayed_seen_noisy_obstacle_arr, delayed_mask_arr = add_delay(positions_arr, noisy_obstacle_log, seen_mask_log, delay_steps, step)
-
+        delayed_position, delayed_seen_noisy_obstacle_arr, delayed_mask_arr = add_delay(
+            positions_arr, noisy_obstacle_log, seen_mask_log, delay_steps, step
+        )
 
         # SAFETY FILTER:
         # Current velocity command, delayed view: position and seen noisy points from delay_steps ago
-        filtered_velocity, influence_mask = safety_filter(commanded_velocity, delayed_position, delayed_seen_noisy_obstacle_arr)
+        filtered_velocity, influence_mask = safety_filter(
+            commanded_velocity, delayed_position, delayed_seen_noisy_obstacle_arr
+        )
 
-
-        #INFLUENCE POINTS:
+        # INFLUENCE POINTS:
         # Create mask size of all points in obstacle, set to False by default, then change only the points the influence mask found to be True to True.
-        #TODO THIS PART
+        # TODO THIS PART
         influence_point_mask = np.zeros(obstacle.shape[0], dtype=bool)
         influence_point_mask[delayed_mask_arr] = influence_mask
 
-
         # LOGS FOR PLOTTING
-        commanded_velocities_log[step-1] = commanded_velocity
-        filtered_velocities_log[step-1] = filtered_velocity
-        influence_mask_log[step-1] = influence_point_mask
+        commanded_velocities_log[step - 1] = commanded_velocity
+        filtered_velocities_log[step - 1] = filtered_velocity
+        influence_mask_log[step - 1] = influence_point_mask
 
-
-        # MOVEMENT: 
+        # MOVEMENT:
         # pos2 = pos1 + vdt, v being the filtered velocity returned from safety filter
-        positions_arr[step] = positions_arr[step-1] + filtered_velocity * dt
+        positions_arr[step] = positions_arr[step - 1] + filtered_velocity * dt
 
     # Return everything needed for plotting.
-    return positions_arr, commanded_velocities_log, filtered_velocities_log, time_arr, noisy_obstacle_log, seen_mask_log, influence_mask_log
+    return (
+        positions_arr,
+        commanded_velocities_log,
+        filtered_velocities_log,
+        time_arr,
+        noisy_obstacle_log,
+        seen_mask_log,
+        influence_mask_log,
+    )

@@ -3,6 +3,7 @@
 import numpy as np
 from config import POINT_SPACING
 
+
 def build_wall(start_pos, end_pos):
     """Build a wall as a row of evenly spaced obstacle points.
 
@@ -30,8 +31,9 @@ def build_wall(start_pos, end_pos):
     # n points makes n-1 gaps: d = L / (n - 1) -> n = (L / d) + 1, rounded up
     num_of_points = int(np.ceil(wall_length / (POINT_SPACING) + 1))
 
-    wall_arr = np.linspace(start_pos, end_pos, num_of_points) # (M, 2)
+    wall_arr = np.linspace(start_pos, end_pos, num_of_points)  # (M, 2)
     return wall_arr
+
 
 def polygon(*points):
     """Build a closed polygon obstacle from any number of corner points.
@@ -55,7 +57,7 @@ def polygon(*points):
     sides_ls = []
     for index in range(len(points)):
         # Modulo allows the final point to loop back around to the first argument to close the polygon
-        side_arr = build_wall(points[index], points[(index+1) % len(points)])
+        side_arr = build_wall(points[index], points[(index + 1) % len(points)])
         sides_ls.append(side_arr)
     polygon_arr = np.concatenate(sides_ls)
     return polygon_arr

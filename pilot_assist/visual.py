@@ -4,7 +4,19 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 
-def plot(positions_arr, commanded_velocities_log, filtered_velocities_log, time_arr, real_obstacle, noisy_obstacle, seen_mask_log, influence_mask_log, unseen_points=True, velocity_graphs=True):
+
+def plot(
+    positions_arr,
+    commanded_velocities_log,
+    filtered_velocities_log,
+    time_arr,
+    real_obstacle,
+    noisy_obstacle,
+    seen_mask_log,
+    influence_mask_log,
+    unseen_points=True,
+    velocity_graphs=True,
+):
     """Plot the flight path, what the drone saw, and the velocities.
 
     Draws two columns of panels. The top-left panel shows the flight path
@@ -47,73 +59,152 @@ def plot(positions_arr, commanded_velocities_log, filtered_velocities_log, time_
     # Setting squeeze to false keeps it a (1,2) shape instead of (2,), allowing for indices like [0,0] even when there is only one row
     # Height scales with nrows so panels stay same size
     nrows = 2 if velocity_graphs else 1
-    fig, axs = plt.subplots(nrows=nrows, ncols=2, figsize=(10, 5 * nrows), squeeze=False)
+    fig, axs = plt.subplots(
+        nrows=nrows, ncols=2, figsize=(10, 5 * nrows), squeeze=False
+    )
 
     # DRONE POSITION / OBSTACLE GRAPH (REALITY):
     # Slice the position array by columns, taking the columns of x and y positions through time
     # Y on the horizontal axis, X on the verticle (drone convention)
-    axs[0,0].plot(positions_arr[:,1], positions_arr[:,0], '-o', color='tab:purple', label='Drone Position (Reality)', markersize=2)
+    axs[0, 0].plot(
+        positions_arr[:, 1],
+        positions_arr[:, 0],
+        "-o",
+        color="tab:purple",
+        label="Drone Position (Reality)",
+        markersize=2,
+    )
 
-    axs[0,0].plot(real_obstacle[:,1],real_obstacle[:,0], '-', color='tab:red', label='Obstacle', linewidth=2)    
+    axs[0, 0].plot(
+        real_obstacle[:, 1],
+        real_obstacle[:, 0],
+        "-",
+        color="tab:red",
+        label="Obstacle",
+        linewidth=2,
+    )
 
-    axs[0,0].set_title("Drone Position")
-    axs[0,0].set_xlabel("Y Position [m]")
-    axs[0,0].set_ylabel("X Position [m]")
-    axs[0,0].axis('equal')
-    axs[0,0].grid(True)
-    axs[0,0].legend()
-
+    axs[0, 0].set_title("Drone Position")
+    axs[0, 0].set_xlabel("Y Position [m]")
+    axs[0, 0].set_ylabel("X Position [m]")
+    axs[0, 0].axis("equal")
+    axs[0, 0].grid(True)
+    axs[0, 0].legend()
 
     # DRONE POSITION / OBSTACLE GRAPH (WHAT THE DRONE SEES):
-    axs[0,1].plot(positions_arr[:,1], positions_arr[:,0], '-o', color='tab:purple', label='Drone Position', markersize=2)
+    axs[0, 1].plot(
+        positions_arr[:, 1],
+        positions_arr[:, 0],
+        "-o",
+        color="tab:purple",
+        label="Drone Position",
+        markersize=2,
+    )
 
     # Plot points seen by the drone in red
     seen_obstacle = noisy_obstacle[seen_mask_log]
-    axs[0,1].plot(seen_obstacle[:,1],seen_obstacle[:,0], 'o', color='tab:red', label='Seen Obstacle Points', markersize=1, alpha=0.3)
+    axs[0, 1].plot(
+        seen_obstacle[:, 1],
+        seen_obstacle[:, 0],
+        "o",
+        color="tab:red",
+        label="Seen Obstacle Points",
+        markersize=1,
+        alpha=0.3,
+    )
 
     # Plot points that influenced the drone's velocity in green
     influence_obstacle = noisy_obstacle[influence_mask_log]
-    axs[0,1].plot(influence_obstacle[:,1],influence_obstacle[:,0], 'o', color='tab:green', label='Influential Obstacle Points', markersize=1)
+    axs[0, 1].plot(
+        influence_obstacle[:, 1],
+        influence_obstacle[:, 0],
+        "o",
+        color="tab:green",
+        label="Influential Obstacle Points",
+        markersize=1,
+    )
 
     # Add a line of the real obstacle
-    axs[0,1].plot(real_obstacle[:,1],real_obstacle[:,0], '-', color='#000000', label='Real Obstacle', linewidth=1)    
+    axs[0, 1].plot(
+        real_obstacle[:, 1],
+        real_obstacle[:, 0],
+        "-",
+        color="#000000",
+        label="Real Obstacle",
+        linewidth=1,
+    )
 
     if unseen_points:
         # Invert the mask and plot the points that were not seen in grey
         unseen_fov_obstacle = noisy_obstacle[~seen_mask_log]
-        axs[0,1].plot(unseen_fov_obstacle[:,1],unseen_fov_obstacle[:,0], 'o', color='tab:grey', label='Unseen Obstacle Points', markersize=1, alpha=0.1)
+        axs[0, 1].plot(
+            unseen_fov_obstacle[:, 1],
+            unseen_fov_obstacle[:, 0],
+            "o",
+            color="tab:grey",
+            label="Unseen Obstacle Points",
+            markersize=1,
+            alpha=0.1,
+        )
 
-    axs[0,1].set_title("What The Drone Sees")
-    axs[0,1].set_xlabel("Y Position [m]")
-    axs[0,1].set_ylabel("X Position [m]")
-    axs[0,1].axis('equal')
-    axs[0,1].grid(True)
+    axs[0, 1].set_title("What The Drone Sees")
+    axs[0, 1].set_xlabel("Y Position [m]")
+    axs[0, 1].set_ylabel("X Position [m]")
+    axs[0, 1].axis("equal")
+    axs[0, 1].grid(True)
     # Change the legend images for the dots (legend uses properties from the plot by default)
-    legend = axs[0,1].legend()
+    legend = axs[0, 1].legend()
     for item in legend.legend_handles:
         item.set_alpha(1)
         item.set_markersize(6)
 
-
     # SPEED GRAPHS (X AND Y):
     if velocity_graphs:
         # Commanded/Filtered Velocity vs Time (X):
-        axs[1,0].plot(time_arr, commanded_velocities_log[:, 0], '-o', color='tab:blue', label='Commanded Velocity (X)', markersize=2)
-        axs[1,0].plot(time_arr, filtered_velocities_log[:, 0], '-o', color='tab:red', label='Filtered Velocity (X)', markersize=2)
-        axs[1,0].set_title("Commanded/Filtered Velocity Over Time (X)")
-        axs[1,0].set_xlabel("Time [s]")
-        axs[1,0].set_ylabel("Velocity [m/s]")
-        axs[1,0].grid(True)
-        axs[1,0].legend()
+        axs[1, 0].plot(
+            time_arr,
+            commanded_velocities_log[:, 0],
+            "-o",
+            color="tab:blue",
+            label="Commanded Velocity (X)",
+            markersize=2,
+        )
+        axs[1, 0].plot(
+            time_arr,
+            filtered_velocities_log[:, 0],
+            "-o",
+            color="tab:red",
+            label="Filtered Velocity (X)",
+            markersize=2,
+        )
+        axs[1, 0].set_title("Commanded/Filtered Velocity Over Time (X)")
+        axs[1, 0].set_xlabel("Time [s]")
+        axs[1, 0].set_ylabel("Velocity [m/s]")
+        axs[1, 0].grid(True)
+        axs[1, 0].legend()
 
-        # Commanded/Filtered Velocity vs Time (Y):  
-        axs[1,1].plot(time_arr, commanded_velocities_log[:, 1], '-o', color='tab:blue', label='Commanded Velocity (Y)', markersize=2)
-        axs[1,1].plot(time_arr, filtered_velocities_log[:, 1], '-o', color='tab:red', label='Filtered Velocity (Y)', markersize=2)
-        axs[1,1].set_title("Commanded/Filtered Velocity Over Time (Y)")
-        axs[1,1].set_xlabel("Time [s]")
-        axs[1,1].set_ylabel("Velocity [m/s]")
-        axs[1,1].grid(True)
-        axs[1,1].sharey(axs[1,0])
-        axs[1,1].legend()
+        # Commanded/Filtered Velocity vs Time (Y):
+        axs[1, 1].plot(
+            time_arr,
+            commanded_velocities_log[:, 1],
+            "-o",
+            color="tab:blue",
+            label="Commanded Velocity (Y)",
+            markersize=2,
+        )
+        axs[1, 1].plot(
+            time_arr,
+            filtered_velocities_log[:, 1],
+            "-o",
+            color="tab:red",
+            label="Filtered Velocity (Y)",
+            markersize=2,
+        )
+        axs[1, 1].set_title("Commanded/Filtered Velocity Over Time (Y)")
+        axs[1, 1].set_xlabel("Time [s]")
+        axs[1, 1].set_ylabel("Velocity [m/s]")
+        axs[1, 1].grid(True)
+        axs[1, 1].sharey(axs[1, 0])
+        axs[1, 1].legend()
 
     plt.show()

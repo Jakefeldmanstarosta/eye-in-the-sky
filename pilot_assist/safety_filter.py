@@ -10,6 +10,7 @@ from config import (
     MAX_FILTER_PASSES,
 )
 
+
 def safety_filter(commanded_velocity, position, obstacle):
     """Limit the commanded velocity so the drone stays out of every safety buffer.
 
@@ -61,11 +62,13 @@ def safety_filter(commanded_velocity, position, obstacle):
     d_obstacle_arr = d_obstacle_arr[outside_object]
     distance_obstacle_arr = distance_obstacle_arr[outside_object]
     # [:, np.newaxis]: (M,) to (M,1), so that each row is divided by its own distance
-    d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]  # (M, 2), m, (x, y)
+    d_hat_arr = (
+        d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]
+    )  # (M, 2), m, (x, y)
 
     # PARALLEL SPEED CALCULATION:
     # Closing speed toward each point (positive -> moving toward it)
-    speed_par_arr = d_hat_arr @ commanded_velocity  #(M,), m/s
+    speed_par_arr = d_hat_arr @ commanded_velocity  # (M,), m/s
 
     # FUTURE COLLISION CHECK:
     # If velocity is not in the direction of any points, return the velocity as it is along with influential points (all False)
@@ -80,7 +83,9 @@ def safety_filter(commanded_velocity, position, obstacle):
     # FILTER VELOCITY:
     # Allowed closing speed = (distance to buffer) / T. Inside the buffer that
     # distance is negative, so clamp to 0: freeze towards the object, but never push away (pilot stays in control)
-    allowed_speed_par_arr = np.maximum(0, distance_buffer_arr / TIME_TO_BUFFER_THRESHOLD)  # (M,), m/s
+    allowed_speed_par_arr = np.maximum(
+        0, distance_buffer_arr / TIME_TO_BUFFER_THRESHOLD
+    )  # (M,), m/s
 
     # SOLVER:
     # Adjust the commanded velocity until every limit is met, by repeatedly fixing the
@@ -94,15 +99,15 @@ def safety_filter(commanded_velocity, position, obstacle):
     # Loop while any speed is greater than its limit. Tolerance stops float rounding from looping forever
     while (speed_par_arr > allowed_speed_par_arr + EPSILON_ALLOWED_SPEED).any():
         diff_speed_vs_allowed = speed_par_arr - allowed_speed_par_arr
-    
+
         greatest_diff_index = np.argmax(diff_speed_vs_allowed)
 
         # CURRENT VELOCITY CALCULATIONS
-        # Use speed of the point with greatest violation 
+        # Use speed of the point with greatest violation
         speed_par = speed_par_arr[greatest_diff_index]
         v_par = d_hat_arr[greatest_diff_index] * speed_par
         v_perp = filtered_commanded_velocity - v_par
-     
+
         # FILTERED VELOCITY CALCULATIONS
         filtered_speed_par = allowed_speed_par_arr[greatest_diff_index]
         filtered_v_par = d_hat_arr[greatest_diff_index] * filtered_speed_par
@@ -119,14 +124,15 @@ def safety_filter(commanded_velocity, position, obstacle):
             filtered_commanded_velocity = np.zeros(2)
             speed_par_arr = d_hat_arr @ filtered_commanded_velocity
 
-
     # If a point's closing speed is at its limit (within some tolerance), it influenced the filter
-    influence_point_mask = speed_par_arr >= allowed_speed_par_arr - EPSILON_ALLOWED_SPEED
+    influence_point_mask = (
+        speed_par_arr >= allowed_speed_par_arr - EPSILON_ALLOWED_SPEED
+    )
 
-    # Above mask only contains points that were not at the same position as the 
-    # drone. Create a mask of size all points (even ones at same position) and 
+    # Above mask only contains points that were not at the same position as the
+    # drone. Create a mask of size all points (even ones at same position) and
     # place the above mask values in their respective spots
     influence_point_mask_full = np.zeros(obstacle.shape[0], dtype=bool)
-    influence_point_mask_full[outside_object] = influence_point_mask 
+    influence_point_mask_full[outside_object] = influence_point_mask
 
-    return filtered_commanded_velocity, influence_point_mask_full    
+    return filtered_commanded_velocity, influence_point_mask_full

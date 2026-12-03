@@ -6,12 +6,44 @@ from visual import plot
 from safety_filter import safety_filter
 from pilots import diagonal
 
-IDEAL = {} # Perfect sensor: fly's defaults (no noise, 360 degree view, infinite range, no delay)
-REALISTIC = {"noise_level":0.1, "growth_rate":0.05, "fov_angle":90, "fov_range":10, "delay":0.3}
+IDEAL = {}  # Perfect sensor: fly's defaults (no noise, 360 degree view, infinite range, no delay)
+REALISTIC = {
+    "noise_level": 0.1,
+    "growth_rate": 0.05,
+    "fov_angle": 90,
+    "fov_range": 10,
+    "delay": 0.3,
+}
 
 if __name__ == "__main__":
-    poly = polygon((13,-3), (18,2), (16, 8), (14,6), (9,1))
+    poly = polygon((13, -3), (18, 2), (16, 8), (14, 6), (9, 1))
 
-    positions_arr, commanded_velocities_log, filtered_velocities_log, time_arr, noisy_obstacle_log, seen_mask_log, influence_mask_log = fly(dt=.1, duration=10, pilot=diagonal, safety_filter=safety_filter, obstacle=poly, **REALISTIC)
+    (
+        positions_arr,
+        commanded_velocities_log,
+        filtered_velocities_log,
+        time_arr,
+        noisy_obstacle_log,
+        seen_mask_log,
+        influence_mask_log,
+    ) = fly(
+        dt=0.1,
+        duration=10,
+        pilot=diagonal,
+        safety_filter=safety_filter,
+        obstacle=poly,
+        **REALISTIC,
+    )
 
-    plot(positions_arr=positions_arr, commanded_velocities_log=commanded_velocities_log, filtered_velocities_log=filtered_velocities_log, time_arr=time_arr, real_obstacle=poly, noisy_obstacle=noisy_obstacle_log, seen_mask_log=seen_mask_log, influence_mask_log=influence_mask_log, unseen_points=True, velocity_graphs=True)
+    plot(
+        positions_arr=positions_arr,
+        commanded_velocities_log=commanded_velocities_log,
+        filtered_velocities_log=filtered_velocities_log,
+        time_arr=time_arr,
+        real_obstacle=poly,
+        noisy_obstacle=noisy_obstacle_log,
+        seen_mask_log=seen_mask_log,
+        influence_mask_log=influence_mask_log,
+        unseen_points=True,
+        velocity_graphs=True,
+    )
