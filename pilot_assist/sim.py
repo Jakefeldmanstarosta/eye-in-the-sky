@@ -21,48 +21,73 @@ def fly(
     delay=0,
     starting_position=(0, 0),
 ):
-    """Limit the commanded velocity so the drone stays out of every safety buffer.
+    """Simulate the flight of the drone using commanded velocities from a pilot.
 
-    Each obstacle point sets a limit on how fast the drone may move toward
-    it: (distance to its buffer) / TIME_TO_BUFFER_THRESHOLD, and never below
-    zero. Inside a point's buffer the limit is zero, so the drone cannot get
-    any closer to it (freeze); sideways and backwards motion are allowed.
+    Each step: the pilot gives a commanded velocity; the camera turns to
+    face the commanded direction (keeping its last direction if the
+    command is zero); the obstacle points pass through a simulated sensor
+    (noise along each point's ray, growing with distance, then field of
+    view and range); the safety filter adjusts the command using the
+    visible, noisy points; and the drone moves with the filtered velocity.
+    With a sensing delay, the filter receives the snapshot (position and
+    visible readings) from delay seconds ago, while the drone still moves
+    from its real, current position. The true obstacle never moves; only
+    the filter's view of it is imperfect. The drone is assumed to turn
+    instantly to face the commanded direction.
 
-    Starting from the commanded velocity, the most-violated limit is fixed
-    by removing the excess speed toward that point, then every point is
-    checked again. This repeats until no limit is exceeded. Only motion
-    toward obstacle points is ever reduced, so the result is never faster
-    than the command. If no safe velocity is found within MAX_FILTER_PASSES,
-    zero velocity is returned, which satisfies every limit.
-
-    Also returns an influence mask marking the points that shaped the
-    result: those whose limit the final velocity sits on (speed toward
-    the point >= allowed - EPSILON_ALLOWED_SPEED). Removing any of these
-    points would change the result; removing any other point would not.
-    Points that were violated by the command but fixed for free when
-    another point was fixed are not marked. The mask is all False when no
-    adjustment was needed. If the pass limit is hit, the points whose limit
-    is zero (inside their buffer) are marked, since those forced the stop.
-
-    Points within EPSILON_DISTANCE of the drone are skipped, since the
-    direction to them is undefined; they are never marked as influential.
+    Each step also records which points influenced the filtered velocity.
+    The filter reports this only for the points it received, so the mask
+    is mapped back onto all M points using the delayed visibility mask
+    that selected them.
 
     Args:
-        commanded_velocity (np.ndarray): Velocity (vx, vy) commanded by the
-            pilot in m/s, shape (2,).
-        position (np.ndarray): Current drone position (x, y) in metres,
-            shape (2,).
-        obstacle (np.ndarray): Obstacle points, shape (K, 2). Each row is
-            (x, y) in metres.
+        dt (float): Length of each time step in seconds.
+        duration (float): Duration of the flight in seconds.
+        pilot (callable): Pilot that takes the current time in seconds and
+            returns a commanded velocity (vx, vy) in m/s.
+        safety_filter (callable): Filter that takes a commanded velocity,
+            a position and the visible obstacle points, and returns a
+            tuple (safe velocity in m/s, influence mask over the points
+            it received).
+        obstacle (np.ndarray): True obstacle points, shape (M, 2), in
+            metres.
+        noise_seed (int): Seed for the noise random number generator.
+            The same seed gives the same noise every run. Defaults to 0.
+        noise_level (float): Base standard deviation of the sensor's
+            distance error, in metres (the spread at distance 0).
+            Defaults to 0.
+        growth_rate (float): Extra standard deviation per metre of
+            distance (unitless; 0.05 means 5% of the distance). Defaults
+            to 0.
+        fov_angle (float): Camera field-of-view angle in degrees. Defaults
+            to 360 (sees in every direction).
+        fov_range (float): Maximum camera range in metres. Defaults to
+            np.inf (unlimited).
+        delay (float): Sensing delay in seconds, rounded to a whole number
+            of time steps. Defaults to 0 (no delay).
+        starting_position (tuple[float, float]): Starting position (x, y)
+            in metres. Defaults to (0, 0).
 
     Returns:
-        tuple: A tuple (safe_velocity, influence_mask):
-            safe_velocity (np.ndarray): Safe velocity (vx, vy) in m/s,
-                shape (2,). Equal to the commanded velocity if no
-                adjustment was needed.
-            influence_mask (np.ndarray): Boolean mask of shape (K,), one
-                entry per point received. True where the point's limit
-                shaped the safe velocity.
+        tuple: A tuple (positions_arr, commanded_velocities_log,
+            filtered_velocities_log, time_arr, noisy_obstacle_log,
+            seen_mask_log, influence_mask_log):
+            positions_arr (np.ndarray): Position of the drone at each time
+                step, shape (N, 2), where N is the number of steps, in
+                metres.
+            commanded_velocities_log (np.ndarray): Velocity commanded by
+                the pilot during each step, shape (N - 1, 2), in m/s.
+            filtered_velocities_log (np.ndarray): Velocity actually used
+                after the safety filter, shape (N - 1, 2), in m/s.
+            time_arr (np.ndarray): Time in seconds at the start of each
+                step, shape (N - 1,).
+            noisy_obstacle_log (np.ndarray): Noisy obstacle points at each
+                step, seen or not, shape (N - 1, M, 2), in metres.
+            seen_mask_log (np.ndarray): Visibility mask at each step,
+                shape (N - 1, M). True where the point was seen.
+            influence_mask_log (np.ndarray): Influence mask at each step,
+                shape (N - 1, M). True where the point's limit shaped the
+                filtered velocity.
     """
     # MOTION:
     # +1: positions at both t = 0 and t = duration (n intervals, n + 1 points)
