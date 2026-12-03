@@ -1,14 +1,15 @@
 """Minimally invasive safety filter that limits closing speed toward obstacles."""
 
 import numpy as np
-from geometry import get_distances
+
 from config import (
+    EPSILON_ALLOWED_SPEED,
     EPSILON_DISTANCE,
+    MAX_FILTER_PASSES,
     SAFETY_BUFFER_DISTANCE,
     TIME_TO_BUFFER_THRESHOLD,
-    EPSILON_ALLOWED_SPEED,
-    MAX_FILTER_PASSES,
 )
+from geometry import get_distances
 
 
 def safety_filter(commanded_velocity, position, obstacle):

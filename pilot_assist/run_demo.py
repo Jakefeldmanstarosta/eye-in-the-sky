@@ -1,10 +1,10 @@
 """Run an example flight and show the plots."""
 
 from obstacles import polygon
+from pilots import diagonal
+from safety_filter import safety_filter
 from sim import fly
 from visual import plot
-from safety_filter import safety_filter
-from pilots import diagonal
 
 # Perfect sensor: fly's defaults (no noise, 360 degree view, infinite range, no delay)
 IDEAL = {}

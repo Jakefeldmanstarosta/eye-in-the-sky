@@ -1,6 +1,7 @@
 """Simulated depth-sensor effects: ray noise, field of view and range, delay."""
 
 import numpy as np
+
 from geometry import get_distances
 
 

@@ -1,8 +1,6 @@
 """Static plots and animation of a simulated flight."""
 
-import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation
 
 
 def plot(
@@ -61,7 +59,7 @@ def plot(
     # allowing for indices like [0,0] even when there is only one row
     # Height scales with nrows so panels stay same size
     nrows = 2 if velocity_graphs else 1
-    fig, axs = plt.subplots(
+    _fig, axs = plt.subplots(
         nrows=nrows, ncols=2, figsize=(10, 5 * nrows), squeeze=False
     )
 

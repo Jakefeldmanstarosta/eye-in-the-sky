@@ -1,8 +1,9 @@
 """Flight simulation loop: pilot, sensor, safety filter, motion."""
 
 import numpy as np
+
 from config import EPSILON_ZERO_VELOCITY
-from sensor import add_noise, add_fov, add_delay
+from sensor import add_delay, add_fov, add_noise
 
 
 # FLIGHT SIMULATION:
