@@ -1,6 +1,6 @@
 # Pilot-Assist Obstacle Avoidance — 2D Toy Simulator
 
-![Demo flight](media/demo.png)
+![Demo flight](media/demo_with_velocity_graphs.png)
 
 A 2D Python simulator for a **pilot-assist safety filter** for a quadcopter. The pilot stays in control: the filter leaves their command alone when it's safe, and only removes the part of it that would bring the drone too close to an obstacle. It does nothing far from obstacles and acts strongly close to them.
 
