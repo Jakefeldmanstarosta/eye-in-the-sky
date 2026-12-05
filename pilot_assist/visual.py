@@ -353,6 +353,7 @@ def animation(
     influence_mask_log,
     unseen_points=True,
     velocity_graphs=True,
+    playback_speed=1,
     save_path=None,
 ):
     """Animate the flight step by step, and show it or save it as a GIF.
@@ -632,17 +633,23 @@ def animation(
     # Positions array contains one more entry than the logs
     # This is because there's a position at both ends of a step
     # Animation gets cut off one position short but makes no noticeable difference
-    # Convert dt to milliseconds so playback aims for real time (lag causes slower run)
+    # Convert dt to milliseconds, divide by playback_speed (1 = real time, lag can slow it)
     anim = FuncAnimation(
-        fig, update, frames=len(noisy_obstacle), interval=dt * 1000, blit=True
+        fig,
+        update,
+        frames=len(noisy_obstacle),
+        interval=(dt * 1000) / playback_speed,
+        blit=True,
     )
 
     # If a save path was specified, save the animation as a GIF to that path
     # Otherwise display the animation
     if save_path:
         # Render each frame to a GIF
-        # FPS = 1 / dt so it plays in real time
-        anim.save(save_path, writer=PillowWriter(fps=(1 / dt)), dpi=70)
-        plt.close(fig)  # Don't leave figure open in memory
+        # FPS = 1 / dt so it plays in real time (At 1x playback speed)
+        # Increasing playback speed multiplies the fps
+        anim.save(save_path, writer=PillowWriter(fps=(playback_speed / dt)), dpi=70)
+        # Close figure in memory
+        plt.close(fig)
     else:
         plt.show()

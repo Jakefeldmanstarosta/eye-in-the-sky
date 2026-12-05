@@ -64,5 +64,6 @@ if __name__ == "__main__":
         influence_mask_log=influence_mask_log,
         unseen_points=True,
         velocity_graphs=True,
-        save_path=None,
+        playback_speed=3,
+        save_path="/Users/carmelopapazoglou/Downloads/flight1.gif",
     )
