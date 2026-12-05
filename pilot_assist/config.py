@@ -21,10 +21,9 @@ TIME_TO_BUFFER_THRESHOLD = 3
 # around each buffer's radius. The below value gives smooth motion along walls
 POINT_SPACING = SAFETY_BUFFER_DISTANCE / 4
 
-# Distances below this are treated as zero (m)
-# Points this close to the drone are ignored, since the direction to them is undefined.
-# Due to how floats work in python, they will rarely come out as exactly 0, so a direct check
-# is unreliable
+# Distances below this are treated as zero (m). Points this close to the drone
+# are ignored, since the direction to them is undefined. Due to how floats work
+# in python, they will rarely come out as exactly 0, so a direct check is unreliable
 EPSILON_DISTANCE = 1e-6
 
 # Tolerance when checking closing speeds against their maximum allowed speeds (m/s)

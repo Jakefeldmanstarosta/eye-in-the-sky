@@ -134,7 +134,7 @@ def fly(
     delay_steps = round(delay / dt)  # seconds to nearest whole number of steps
 
     # INFLUENCE POINTS:
-    # Logs influence mask created in each iteration, 
+    # Logs influence mask created in each iteration,
     # stores which points had an effect on the drone's
     # velocity at each point in time. Used only for plotting
     influence_mask_log = np.zeros(
