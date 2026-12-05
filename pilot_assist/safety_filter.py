@@ -47,11 +47,11 @@ def safety_filter(commanded_velocity, position, obstacle):
             (x, y) in metres.
 
     Returns:
-        tuple: A tuple (safe_velocity, influence_mask):
+        tuple: A tuple (safe_velocity, seen_influence_mask_arr):
             safe_velocity (np.ndarray): Safe velocity (vx, vy) in m/s,
                 shape (2,). Equal to the commanded velocity if no
                 adjustment was needed.
-            influence_mask (np.ndarray): Boolean mask of shape (K,), one
+            seen_influence_mask_arr (np.ndarray): Boolean mask of shape (K,), one
                 entry per point received. True where the point's limit
                 shaped the safe velocity.
     """
@@ -128,14 +128,14 @@ def safety_filter(commanded_velocity, position, obstacle):
 
     # If a point's closing speed is at its limit (within some tolerance),
     # it influenced the filter
-    influence_point_mask = (
+    outside_seen_influence_mask_arr = (
         speed_par_arr >= allowed_speed_par_arr - EPSILON_ALLOWED_SPEED
     )
 
     # Above mask only contains points that were not at the same position as the
     # drone. Create a mask of size all points (even ones at same position) and
     # place the above mask values in their respective spots
-    influence_point_mask_full = np.zeros(obstacle.shape[0], dtype=bool)
-    influence_point_mask_full[outside_object] = influence_point_mask
+    seen_influence_mask_arr = np.zeros(obstacle.shape[0], dtype=bool)
+    seen_influence_mask_arr[outside_object] = outside_seen_influence_mask_arr
 
-    return filtered_commanded_velocity, influence_point_mask_full
+    return filtered_commanded_velocity, seen_influence_mask_arr
