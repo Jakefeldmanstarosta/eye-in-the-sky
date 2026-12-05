@@ -121,15 +121,18 @@ def add_fov(obstacle, position, camera_direction, fov_angle, fov_range):
 def add_delay(positions_arr, obstacle_log, seen_mask_log, delay_steps, step):
     """Return the drone's view of the world from delay_steps steps ago.
 
-    Simulates sensing delay: the safety filter receives the snapshot that
-    was captured delay_steps steps in the past, made up of the drone's
-    position at that moment and the visible obstacle readings measured
-    from there. The drone itself still moves from its real, current
-    position, so the filter acts on slightly out-of-date relative distances.
+    Simulates sensing delay: the safety filter should receive the snapshot
+    that was captured delay_steps steps in the past, made up of the drone's
+    position at that moment, the obstacle readings measured from there,
+    and the visibility mask saying which of those readings were seen. The
+    drone itself still moves from its real, current position, so the
+    filter acts on slightly out-of-date relative distances.
 
-    The visibility mask used to select the points is returned as well, so
-    the caller can map anything the filter computes per point (such as the
-    influence mask) back onto the full set of obstacle points.
+    All readings are returned, not just the visible ones. The caller
+    selects the visible points with the mask before passing them to the
+    filter, and uses the same mask to map anything the filter computes per
+    point (such as the influence mask) back onto the full set of obstacle
+    points.
 
     The delayed index is clamped at 0, so for the first delay_steps steps
     (before that much history exists) the first snapshot is used, as if
@@ -150,23 +153,19 @@ def add_delay(positions_arr, obstacle_log, seen_mask_log, delay_steps, step):
         step (int): Current loop step, starting at 1.
 
     Returns:
-        tuple: A tuple (delayed_position, delayed_visible_points,
-            delayed_mask):
+        tuple: A tuple (delayed_position, delayed_obstacle, delayed_mask):
             delayed_position (np.ndarray): Drone position at the delayed
                 step, shape (2,), in metres.
-            delayed_visible_points (np.ndarray): Obstacle readings that
-                were visible at the delayed step, shape (K, 2), in metres,
-                where K is the number of True entries in delayed_mask.
-            delayed_mask (np.ndarray): Visibility mask used to select
-                those points, shape (M,).
+            delayed_obstacle (np.ndarray): All noisy obstacle readings at
+                the delayed step, seen or not, shape (M, 2), in metres.
+            delayed_seen_mask_arr (np.ndarray): Visibility mask at the delayed
+                step, shape (M,). True where the reading was seen.
     """
     # step - 1 since logs start at index 0. Clamp at 0 so negative indices don't wrap
     delay_index = max(0, (step - 1) - delay_steps)
 
     delayed_position = positions_arr[delay_index]
     delayed_obstacle_arr = obstacle_log[delay_index]
-    delayed_mask_arr = seen_mask_log[delay_index]
+    delayed_seen_mask_arr = seen_mask_log[delay_index]
 
-    # Filter out all points that weren't in the fov at that time
-    delayed_fov_obstacle_arr = delayed_obstacle_arr[delayed_mask_arr]
-    return delayed_position, delayed_fov_obstacle_arr, delayed_mask_arr
+    return delayed_position, delayed_obstacle_arr, delayed_seen_mask_arr
