@@ -47,8 +47,8 @@ if __name__ == "__main__":
     visual.animation(
         log=log,
         real_obstacle=obstacle,
-        unseen_points=True,
+        unseen_points=False,
         velocity_graphs=True,
         playback_speed=3,
-        save_path=None,
+        save_path="/Users/carmelopapazoglou/Downloads/demo.mp4",
     )

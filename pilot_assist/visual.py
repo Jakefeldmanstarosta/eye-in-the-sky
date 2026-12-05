@@ -632,7 +632,7 @@ def animation(
         # Render each frame to a GIF
         # FPS = 1 / dt so it plays in real time (At 1x playback speed)
         # Increasing playback speed multiplies the fps
-        anim.save(save_path, writer=PillowWriter(fps=(playback_speed / dt)), dpi=70)
+        anim.save(save_path, writer="ffmpeg_file",fps=playback_speed / dt, dpi=100, extra_args=["-crf", "0", "-pix_fmt", "yuv444p"])
         # Close figure in memory
         plt.close(fig)
     else:

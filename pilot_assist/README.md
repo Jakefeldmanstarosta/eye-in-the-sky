@@ -2,7 +2,7 @@
 
 ![Demo flight animation](media/demo_gif.gif)
 
-*The drone flies straight ahead toward a triangular obstacle, with a 90° FOV, 10 m range, distance-scaled ray noise and a 0.3 s sensing delay (shown at 3× speed). Each frame shows only what the drone sees at that moment: red points are visible readings, and green points are the ones currently shaping the filtered velocity.*
+*The drone flies straight ahead toward a triangular obstacle, with a 90° FOV, 10 m range, distance-scaled ray noise and a 0.3 s sensing delay (shown at 3× speed). Each frame shows only what the drone sees at that moment: red points are visible readings, green points are the ones currently shaping the filtered velocity, and the dashed outline is the true obstacle, shown for reference only (the drone never sees it).*
 
 ![Demo flight, full history](media/demo_png.png)
 
