@@ -129,7 +129,7 @@ run_demo.py        example run
 - **No occlusion:** points behind other surfaces still count as visible if they're within the field of view and range. Hidden points are farther away than the visible face, so their limits are rarely active, which the influence plot confirms.
 - **Radial-only noise:** no sideways error, and noise is independent from step to step.
 - **Speed is not preserved:** when the filter cuts the closing speed, the remaining sideways speed is left as it is rather than scaled up to the commanded speed. This is deliberate (adding speed near obstacles would be both less safe and less predictable for the pilot), but it means the drone slows down when sliding along walls.
-- **Always safe, not always optimal:** it finds a safe velocity, but not always the closest safe velocity to the pilot's command; a QP solver would give the exact optimum. I chose this approach so I could build the solver from scratch and understand every step, and because it's simple and light enough to run on small onboard hardware.
+- **Always safe, not always optimal:** the iterative projection solver always finds a safe velocity, but not always the closest one to the pilot's command; a QP solver would give the exact optimum. I chose this approach so I could build the solver from scratch and understand every step, and because it's simple and light enough to run on small onboard hardware.
 
 ## Next steps
 
