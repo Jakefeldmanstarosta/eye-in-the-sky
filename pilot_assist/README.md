@@ -100,7 +100,7 @@ This is a simple form of a **control barrier function (CBF) safety filter**, sol
 
 **Safety filter.** The multi-point filter described in [The idea](#the-idea) is applied each step to the readings that come out of the sensor: noisy, within the field of view and range, and delayed. It's passed into the simulation as a function, so a different filter (for example a QP-based one) can be swapped in without touching the simulation loop.
 
-**Influence.** Each step, the filter also reports which points shaped its result: a point counts as influential if the final velocity sits exactly on its limit. Equivalently, removing that point would change the filtered velocity. Points that were violated by the command but fixed for free when a neighbouring point was fixed are not influential, because removing them wouldn't change the filtered velocity.
+**Influence.** Each step, the filter also reports which points shaped its result: a point counts as influential if the final velocity sits exactly on its limit. Equivalently, removing that point would change the filtered velocity. Points that were violated by the original command but fixed for free when a neighbouring point was fixed are not influential, because removing them wouldn't change the filtered velocity.
 
 **Simulation and plots.** The flight runs in fixed time steps, with the drone moving at the filtered velocity each step. Everything is recorded and shown as a static plot or an animation (optionally saved as a GIF), with ground truth, the drone's POV, and commanded vs filtered velocity side by side. Two sensor presets are included as starting points, ideal (perfect sensing) and realistic, and either can be edited in `run_demo.py`.
 
@@ -125,16 +125,16 @@ run_demo.py        example run
 
 ## Known limitations
 
-- **2D only:** the drone is modelled as a point mass that reaches the filtered velocity instantly and turns instantly to face its command.
+- **2D only:** the drone is modelled as a point mass that reaches the filtered velocity instantly and turns instantly to face the commanded direction.
 - **No occlusion:** points behind other surfaces still count as visible if they're within the field of view and range. Hidden points are farther away than the visible face, so their limits are rarely active, which the influence plot confirms.
 - **Radial-only noise:** no sideways error, and noise is independent from step to step.
 - **Speed is not preserved:** when the filter cuts the closing speed, the remaining sideways speed is left as it is rather than scaled up to the commanded speed. This is deliberate (adding speed near obstacles would be both less safe and less predictable for the pilot), but it means the drone slows down when sliding along walls.
-- **Always safe, not always optimal:** it finds a safe velocity, but not always the closest safe velocity to the command; a QP solver would give the exact optimum. I chose this approach so I could build the solver from scratch and understand every step, and because it's simple and light enough to run on small onboard hardware.
+- **Always safe, not always optimal:** it finds a safe velocity, but not always the closest safe velocity to the pilot's command; a QP solver would give the exact optimum. I chose this approach so I could build the solver from scratch and understand every step, and because it's simple and light enough to run on small onboard hardware.
 
 ## Next steps
 
 - Move the filter into 3D in Gazebo with PX4 SITL, then onto the real drone.
-- Possible extensions to this 2D prototype: compare against a QP solver (e.g. CVXPY) on closeness to the command and run time, and turn the checks I ran by hand (e.g. the output is never faster than the command) into automated tests.
+- Possible extensions to this 2D prototype: compare against a QP solver (e.g. CVXPY) on closeness to the pilot's command and computation time per step, and turn the checks I ran by hand (e.g. the output is never faster than the pilot's command) into automated tests.
 
 ## Development history
 
