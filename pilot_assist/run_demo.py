@@ -50,5 +50,5 @@ if __name__ == "__main__":
         unseen_points=False,
         velocity_graphs=True,
         playback_speed=3,
-        save_path="/Users/carmelopapazoglou/Downloads/demo.mp4",
+        save_path=None,
     )
