@@ -1,6 +1,6 @@
 # Pilot-Assist Obstacle Avoidance — 2D Prototype
 
-A 2D Python simulator for a **pilot-assist safety filter** for a quadcopter. The pilot stays in control: the filter leaves their command alone when it's safe, and only slows down the part of it that moves the drone toward an obstacle. Far from obstacles it does nothing, and the closer the drone gets, the more it limits that approach speed.
+A 2D Python simulation of a **pilot-assist safety filter** for a quadcopter. The pilot stays in control: the filter leaves their command alone when it's safe, and only slows down the part of it that moves the drone toward an obstacle. Far from obstacles it does nothing, and the closer the drone gets, the more it limits that approach speed.
 
 This is a prototype of the guidance logic for the QMIND Quadcopter Computer Vision project, where a single camera and a depth model provide obstacle points in real time.
 
@@ -42,9 +42,9 @@ It's positive when the drone is moving toward the point, and zero or negative wh
 **The closing speed limit.** Each point has a safety buffer of radius $b$ around it. The drone should never enter it, so even a late or imperfect correction ends in the buffer, not in the obstacle. Neighbouring buffers overlap, so the drone never mistakes the spaces between points for gaps it could fly through. At its current closing speed, the drone would reach a point's buffer in $(d_i - b)/v_{\parallel,i}$ seconds. The time-to-buffer threshold $T$ is the minimum that time is allowed to be:
 
 $$
-\frac{d_i - b}{v_{\parallel,i}} \;\ge\; T
+\frac{d_i - b}{v_{\parallel,i}} \ge T
 \quad\Longleftrightarrow\quad
-v_{\parallel,i} \;\le\; \frac{d_i - b}{T}
+v_{\parallel,i} \le \frac{d_i - b}{T}
 $$
 
 The largest closing speed that still satisfies this, where the inequality becomes an equality, is the point's closing speed limit:
@@ -58,13 +58,13 @@ For points the drone is heading toward, their limits are large when those points
 **Inside the buffer**, $d_i - b$ is negative, which would make the limit negative. A negative limit would result in a velocity that forces the drone away from the point, pushing it back out of the buffer, which the pilot never commanded. To keep the pilot in control, the limit is clamped at zero instead: inside the buffer, the drone can't get any closer, but the pilot is free to move sideways relative to the point, or away from it, without being pushed. The full rule, for every point at once:
 
 $$
-v_{\parallel,i} \;\le\; v^{\max}_{\parallel,i} = \max\!\left(0,\ \frac{d_i - b}{T}\right) \quad \text{for all } i
+v_{\parallel,i} \le v^{\max}_{\parallel,i} = \max\left(0, \frac{d_i - b}{T}\right) \quad \text{for all } i
 $$
 
 **Solving it.** The filter starts from the pilot's command and finds the point whose closing speed limit is most exceeded. It splits the velocity into the part toward that point and the part perpendicular to it:
 
 $$
-\vec v_{\parallel,i} = v_{\parallel,i}\,\hat d_i,
+\vec v_{\parallel,i} = v_{\parallel,i} \hat d_i,
 \qquad
 \vec v_\perp = \vec v - \vec v_{\parallel,i}
 $$
@@ -72,19 +72,19 @@ $$
 It keeps the perpendicular part as it is, and cuts the closing speed down to the limit $v^{\max}_{\parallel,i}$, giving a new velocity toward the point:
 
 $$
-\vec v^{\,\text{new}}_{\parallel,i} = v^{\max}_{\parallel,i}\,\hat d_i
+\vec v^{\text{new}}_{\parallel,i} = v^{\max}_{\parallel,i} \hat d_i
 $$
 
 The new velocity is the unchanged perpendicular part plus this new part toward the point:
 
 $$
-\vec v_{\text{new}} = \vec v_\perp + \vec v^{\,\text{new}}_{\parallel,i}
+\vec v_{\text{new}} = \vec v_\perp + \vec v^{\text{new}}_{\parallel,i}
 $$
 
-Point $i$'s closing speed limit was exceeded, so $0 \le v^{\max}_{\parallel,i} < v_{\parallel,i}$. Because the two parts are perpendicular, Pythagoras then shows the new velocity is always slower than before:
+Point $i$'s closing speed limit was exceeded, so $`0 \le v^{\max}_{\parallel,i} < v_{\parallel,i}`$. Because the two parts are perpendicular, Pythagoras then shows the new velocity is always slower than before:
 
 $$
-\lVert \vec v_{\text{new}} \rVert^2 = \lVert \vec v_\perp \rVert^2 + \left(v^{\max}_{\parallel,i}\right)^2 \;<\; \lVert \vec v_\perp \rVert^2 + v_{\parallel,i}^2 = \lVert \vec v \rVert^2
+\lVert \vec v_{\text{new}} \rVert^2 = \lVert \vec v_\perp \rVert^2 + \left(v^{\max}_{\parallel,i}\right)^2 < \lVert \vec v_\perp \rVert^2 + v_{\parallel,i}^2 = \lVert \vec v \rVert^2
 $$
 
 Fixing one point can change the closing speed toward others, so limits that were previously met can become exceeded. The filter therefore re-checks every point and repeats until all limits are satisfied. Each correction only reduces the speed toward a point; the perpendicular part is kept exactly as it was, never sped up. So the overall speed never increases: the result is never faster than the pilot's command. If the solver can't find a safe velocity within a fixed number of passes, it stops and returns zero velocity, which satisfies every limit, so the solver always finishes mid-flight. The stop only lasts one step: the next step starts again from the pilot's latest command, so the pilot is never locked out.
