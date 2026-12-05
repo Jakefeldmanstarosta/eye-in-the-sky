@@ -1,4 +1,4 @@
-"""Shared constants and conventions for the 2D pilot-assist toy simulator.
+"""Shared constants and conventions for the 2D pilot-assist prototype simulator.
 
 Conventions:
     - All units are SI (m, s, m/s).

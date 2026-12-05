@@ -1,4 +1,4 @@
-# Pilot-Assist Obstacle Avoidance — 2D Toy Simulator
+# Pilot-Assist Obstacle Avoidance — 2D Prototype Simulator
 
 ![Demo flight animation](media/demo_gif.gif)
 
