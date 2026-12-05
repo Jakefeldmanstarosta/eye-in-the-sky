@@ -14,7 +14,7 @@ This is a prototype of the guidance logic for the QMIND Quadcopter Computer Visi
 
 ![Demo flight, full history](media/demo_png.png)
 
-*The same flight as a static plot, with every step's readings overlaid. The green band traces the obstacle face that shaped the drone's path around the triangle.*
+*The same flight as a static plot, with every step's readings overlaid. The green points, the readings that limited the drone's velocity, line up along the angled face it slid past.*
 
 ## Running it
 
