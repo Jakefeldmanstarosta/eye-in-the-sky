@@ -1,12 +1,30 @@
 """Flight simulation loop: pilot, sensor, safety filter, motion."""
 
 import numpy as np
-
+from dataclasses import dataclass
 from config import EPSILON_ZERO_VELOCITY
 from sensor import add_delay, add_fov, add_noise
 
 
-# FLIGHT SIMULATION:
+@dataclass
+class FlightLog:
+    """Everything recorded during one simulated flight.
+
+    N is the number of positions (one more than the number of steps,
+    since there is a position at both ends of each step), and M is the
+    number of obstacle points. Everything except positions_arr has one
+    entry per step.
+    """
+
+    positions_arr: np.ndarray  # (N, 2), m, (x, y)
+    commanded_velocities_log: np.ndarray  # (N - 1, 2), m/s, (vx,vy)
+    filtered_velocities_log: np.ndarray  # (N - 1, 2), m/s, (vx,vy)
+    time_arr: np.ndarray  # (N - 1,), s
+    noisy_obstacle_log: np.ndarray  # (N - 1, M, 2), m, (x, y)
+    seen_mask_log: np.ndarray  # (N - 1, M), bool
+    influence_mask_log: np.ndarray  # (N - 1, M), bool
+
+
 def fly(
     dt,
     duration,
@@ -69,50 +87,35 @@ def fly(
             in metres. Defaults to (0, 0).
 
     Returns:
-        tuple: A tuple (positions_arr, commanded_velocities_log,
-            filtered_velocities_log, time_arr, noisy_obstacle_log,
-            seen_mask_log, influence_mask_log):
-            positions_arr (np.ndarray): Position of the drone at each time
-                step, shape (N, 2), where N is the number of steps, in
-                metres.
-            commanded_velocities_log (np.ndarray): Velocity commanded by
-                the pilot during each step, shape (N - 1, 2), in m/s.
-            filtered_velocities_log (np.ndarray): Velocity actually used
-                after the safety filter, shape (N - 1, 2), in m/s.
-            time_arr (np.ndarray): Time in seconds at the start of each
-                step, shape (N - 1,).
-            noisy_obstacle_log (np.ndarray): Noisy obstacle points at each
-                step, seen or not, shape (N - 1, M, 2), in metres.
-            seen_mask_log (np.ndarray): Visibility mask at each step,
-                shape (N - 1, M). True where the point was seen.
-            influence_mask_log (np.ndarray): Influence mask at each step,
-                shape (N - 1, M). True where the point's limit shaped the
-                filtered velocity.
+        FlightLog: Everything recorded during the flight (positions,
+            commanded and filtered velocities, times, noisy readings, and
+            the seen and influence masks). See FlightLog for each field's
+            shape and units.
     """
     # MOTION:
     # +1: positions at both t = 0 and t = duration (n intervals, n + 1 points)
-    steps = round((duration / dt) + 1)
-    positions_arr = np.zeros((steps, 2))  # (steps, 2), m, (x, y).
+    num_of_positions = round((duration / dt) + 1)
+    positions_arr = np.zeros((num_of_positions, 2))  # (N, 2), m, (x, y).
     positions_arr[0] = starting_position
 
     # VELOCITY LOGS (FOR PLOTTING):
-    # steps - 1: one velocity per interval between positions
-    commanded_velocities_log = np.zeros((steps - 1, 2))  # (steps-1,2), m/s, (vx, vy)
-    filtered_velocities_log = np.zeros((steps - 1, 2))
+    # N - 1: one velocity per interval between positions
+    commanded_velocities_log = np.zeros((num_of_positions - 1, 2))  # (N - 1, 2), m/s, (vx, vy)
+    filtered_velocities_log = np.zeros((num_of_positions - 1, 2))
     # Not np.arange(0, duration, dt): repeatedly adding a float dt can drift
     # Multiplying integers once by dt will not.
-    time_arr = np.arange(0, steps - 1) * dt  # (steps - 1,), s
+    time_arr = np.arange(0, num_of_positions - 1) * dt  # (N - 1,), s
 
     # REALISM:
     # NOISE:
     # Created once outside the loop: each step draws from new noise
     # Fixed seed: every run gets the same noise, so results are repeatable
     rng = np.random.default_rng(seed=noise_seed)
-    # Logs a different array of noisy obstacle positions for each step in time (seen or not).
+    # Logs a different array of noisy obstacle positions for each step in time (seen or not)
     # Used for plotting and delay
     noisy_obstacle_log = np.zeros(
-        (steps - 1, *obstacle.shape)
-    )  # (steps - 1, M, 2), m, (x, y)
+        (num_of_positions - 1, *obstacle.shape)
+    )  # (N - 1, M, 2), m, (x, y)
 
     # FOV:
     # Set default camera direction: When velocity is zero, previous camera direction is used.
@@ -121,8 +124,8 @@ def fly(
     # Logs fov mask created in each iteration, stores which points the drone saw at each
     # point in time. Used for plotting and delay
     seen_mask_log = np.zeros(
-        (steps - 1, obstacle.shape[0]), dtype=bool
-    )  # (steps - 1, M), bool
+        (num_of_positions - 1, obstacle.shape[0]), dtype=bool
+    )  # (N - 1, M), bool
 
     # DELAY:
     delay_steps = round(delay / dt)  # seconds to nearest whole number of steps
@@ -131,12 +134,12 @@ def fly(
     # Logs influence mask created in each iteration, stores which points had an effect on the
     # drone's velocity at each point in time. Used only for plotting
     influence_mask_log = np.zeros(
-        (steps - 1, obstacle.shape[0]), dtype=bool
-    )  # (steps - 1, M), bool
+        (num_of_positions - 1, obstacle.shape[0]), dtype=bool
+    )  # (N - 1, M), bool
 
     # Simulate motion through time. Each step computes position[step] from position[step-1].
     # Initial position is already given
-    for step in range(1, steps):
+    for step in range(1, num_of_positions):
         # GET VELOCITY/SPEED:
         elapsed_time = (
             dt * step
@@ -198,12 +201,12 @@ def fly(
         positions_arr[step] = positions_arr[step - 1] + filtered_velocity * dt
 
     # Return everything needed for plotting.
-    return (
-        positions_arr,
-        commanded_velocities_log,
-        filtered_velocities_log,
-        time_arr,
-        noisy_obstacle_log,
-        seen_mask_log,
-        influence_mask_log,
+    return FlightLog(
+        positions_arr=positions_arr,
+        commanded_velocities_log=commanded_velocities_log,
+        filtered_velocities_log=filtered_velocities_log,
+        time_arr=time_arr,
+        noisy_obstacle_log=noisy_obstacle_log,
+        seen_mask_log=seen_mask_log,
+        influence_mask_log=influence_mask_log,
     )

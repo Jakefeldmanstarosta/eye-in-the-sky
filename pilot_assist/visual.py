@@ -76,14 +76,8 @@ def _style_velocity_axis(ax, title):
 
 
 def plot(
-    positions_arr,
-    commanded_velocities_log,
-    filtered_velocities_log,
-    time_arr,
+    log,
     real_obstacle,
-    noisy_obstacle,
-    seen_mask_log,
-    influence_mask_log,
     unseen_points=True,
     velocity_graphs=True,
 ):
@@ -108,28 +102,24 @@ def plot(
     the same points with a different noise draw.
 
     Args:
-        positions_arr (np.ndarray): Position of the drone at each time
-            step, shape (N, 2), in metres.
-        commanded_velocities_log (np.ndarray): Velocity commanded by the
-            pilot during each step, shape (N - 1, 2), in m/s.
-        filtered_velocities_log (np.ndarray): Velocity actually used
-            after the safety filter, shape (N - 1, 2), in m/s.
-        time_arr (np.ndarray): Time in seconds at the start of each step,
-            shape (N - 1,).
+        log (FlightLog): Everything recorded during the flight, as returned
+            by fly(); see FlightLog for each field's shape and units.
         real_obstacle (np.ndarray): True obstacle points, shape (M, 2), in
             metres.
-        noisy_obstacle (np.ndarray): Noisy obstacle readings at each step,
-            shape (N - 1, M, 2), in metres.
-        seen_mask_log (np.ndarray): Visibility mask at each step, shape
-            (N - 1, M). True where the reading was seen.
-        influence_mask_log (np.ndarray): Influence mask at each step,
-            shape (N - 1, M). True where the point shaped the filtered
-            velocity.
         unseen_points (bool): If True, also plot the readings the drone
             did not see, in grey. Defaults to True.
         velocity_graphs (bool): If True, plot the velocity panels; if
             False, only the top row is drawn. Defaults to True.
     """
+    # Unpack flight log into variable names used below
+    positions_arr = log.positions_arr
+    commanded_velocities_log = log.commanded_velocities_log
+    filtered_velocities_log = log.filtered_velocities_log
+    time_arr = log.time_arr
+    noisy_obstacle_log = log.noisy_obstacle_log
+    seen_mask_log = log.seen_mask_log
+    influence_mask_log = log.influence_mask_log
+
     # Setting squeeze to false keeps it a (1,2) shape instead of (2,),
     # allowing for indices like [0,0] even when there is only one row
     # Height scales with nrows so panels stay same size
@@ -173,12 +163,12 @@ def plot(
     )
 
     # Manually size the position panels (not autoscale) so they match animation
-    # Flatten the log to one (x,y) per row: ((steps - 1) * M, 2)
-    all_noisy_points = noisy_obstacle.reshape(-1, 2)
+    # Flatten the log to one (x,y) per row: ((N - 1) * M, 2)
+    all_noisy_points = noisy_obstacle_log.reshape(-1, 2)
     # One array with every point drawn on the position panels:
     all_positions = np.vstack(
         [positions_arr, real_obstacle, all_noisy_points]
-    )  # ((steps) + M + ((steps-1) * M), 2), m, (x, y)
+    )  # (N + M + (N - 1) * M, 2), m, (x, y)
 
     _set_position_limits(axs[0, 0], all_positions, 0.05)
     _style_position_axis(axs[0, 0], "Ground Truth")
@@ -206,7 +196,7 @@ def plot(
     # Note that leaving them out also keeps them out of the legend
     if unseen_points:
         # Invert the mask and plot the points that were not seen in grey
-        unseen_fov_obstacle = noisy_obstacle[~seen_mask_log]
+        unseen_fov_obstacle = noisy_obstacle_log[~seen_mask_log]
         (unseen_obstacle_line,) = axs[0, 1].plot(
             unseen_fov_obstacle[:, 1],
             unseen_fov_obstacle[:, 0],
@@ -218,7 +208,7 @@ def plot(
         )
 
     # Plot points seen by the drone in red
-    seen_obstacle = noisy_obstacle[seen_mask_log]
+    seen_obstacle = noisy_obstacle_log[seen_mask_log]
     (seen_obstacle_line,) = axs[0, 1].plot(
         seen_obstacle[:, 1],
         seen_obstacle[:, 0],
@@ -241,7 +231,7 @@ def plot(
     )
 
     # Plot points that influenced the drone's velocity in green
-    influence_obstacle = noisy_obstacle[influence_mask_log]
+    influence_obstacle = noisy_obstacle_log[influence_mask_log]
     (influence_obstacle_line,) = axs[0, 1].plot(
         influence_obstacle[:, 1],
         influence_obstacle[:, 0],
@@ -343,14 +333,8 @@ def plot(
 
 
 def animation(
-    positions_arr,
-    commanded_velocities_log,
-    filtered_velocities_log,
-    time_arr,
+    log,
     real_obstacle,
-    noisy_obstacle,
-    seen_mask_log,
-    influence_mask_log,
     unseen_points=True,
     velocity_graphs=True,
     playback_speed=1,
@@ -366,37 +350,36 @@ def animation(
     reference.
 
     Frames are spaced by the simulation's own time step (taken from
-    time_arr), so playback aims for real time; slow drawing can make the
-    live window lag, but a saved GIF always plays in real time. There is
-    one frame per log entry (N - 1), so the drone's final position is not
-    shown.
+    log.time_arr), divided by playback_speed; at 1 the animation plays in
+    real time. Slow drawing can make the live window lag, but a saved GIF
+    always plays at the requested speed. There is one frame per step, so
+    the drone's final position is not shown.
 
     Args:
-        positions_arr (np.ndarray): Position of the drone at each time
-            step, shape (N, 2), in metres.
-        commanded_velocities_log (np.ndarray): Velocity commanded by the
-            pilot during each step, shape (N - 1, 2), in m/s.
-        filtered_velocities_log (np.ndarray): Velocity actually used
-            after the safety filter, shape (N - 1, 2), in m/s.
-        time_arr (np.ndarray): Time in seconds at the start of each step,
-            shape (N - 1,). Also sets the frame spacing.
+        log (FlightLog): Everything recorded during the flight, as returned
+            by fly(); see FlightLog for each field's shape and units.
         real_obstacle (np.ndarray): True obstacle points, shape (M, 2), in
             metres.
-        noisy_obstacle (np.ndarray): Noisy obstacle readings at each step,
-            shape (N - 1, M, 2), in metres.
-        seen_mask_log (np.ndarray): Visibility mask at each step, shape
-            (N - 1, M). True where the reading was seen.
-        influence_mask_log (np.ndarray): Influence mask at each step,
-            shape (N - 1, M). True where the point shaped the filtered
-            velocity.
         unseen_points (bool): If True, also show the readings the drone
             did not see, in grey. Defaults to True.
         velocity_graphs (bool): If True, show the velocity panels; if
             False, only the top row is drawn. Defaults to True.
+        playback_speed (float): Playback speed relative to real time
+            (2 plays twice as fast). Applies to the window and the saved
+            GIF; the simulation itself is unchanged. Defaults to 1.
         save_path (str | None): If given, render every frame and save the
             animation as a GIF at this path (e.g. "media/flight.gif")
             instead of showing it. Defaults to None (show in a window).
     """
+    # Unpack flight log into variable names used below
+    positions_arr = log.positions_arr
+    commanded_velocities_log = log.commanded_velocities_log
+    filtered_velocities_log = log.filtered_velocities_log
+    time_arr = log.time_arr
+    noisy_obstacle_log = log.noisy_obstacle_log
+    seen_mask_log = log.seen_mask_log
+    influence_mask_log = log.influence_mask_log
+    
     # Setting squeeze to false keeps it a (1,2) shape instead of (2,),
     # allowing for indices like [0,0] even when there is only one row
     # Height scales with nrows so panels stay same size
@@ -432,8 +415,8 @@ def animation(
     )
 
     # Manually size the position panels (not autoscale) so they match plot
-    # Flatten the log to one (x,y) per row: ((steps - 1) * M, 2)
-    all_noisy_points = noisy_obstacle.reshape(-1, 2)
+    # Flatten the log to one (x,y) per row: ((N - 1) * M, 2)
+    all_noisy_points = noisy_obstacle_log.reshape(-1, 2)
     # One array with every point drawn on the position panels:
     all_positions = np.vstack([positions_arr, real_obstacle, all_noisy_points])
 
@@ -571,11 +554,11 @@ def animation(
         drone_drone_pov_line.set_data([drone_x[step]], [drone_y[step]])
 
         # All seen points ONLY at current step (no history accumulation)
-        step_seen_obstacle = noisy_obstacle[step][seen_mask_log[step]]
+        step_seen_obstacle = noisy_obstacle_log[step][seen_mask_log[step]]
         seen_obstacle_line.set_data(step_seen_obstacle[:, 1], step_seen_obstacle[:, 0])
 
         # All influential points ONLY at current step (no history accumulation)
-        step_influence_obstacle = noisy_obstacle[step][influence_mask_log[step]]
+        step_influence_obstacle = noisy_obstacle_log[step][influence_mask_log[step]]
         influence_obstacle_line.set_data(
             step_influence_obstacle[:, 1], step_influence_obstacle[:, 0]
         )
@@ -593,7 +576,7 @@ def animation(
 
         if unseen_points:
             # All unseen points ONLY at current step (no history accumulation)
-            step_unseen_obstacle = noisy_obstacle[step][~seen_mask_log[step]]
+            step_unseen_obstacle = noisy_obstacle_log[step][~seen_mask_log[step]]
             unseen_obstacle_line.set_data(
                 step_unseen_obstacle[:, 1], step_unseen_obstacle[:, 0]
             )
@@ -637,7 +620,7 @@ def animation(
     anim = FuncAnimation(
         fig,
         update,
-        frames=len(noisy_obstacle),
+        frames=len(noisy_obstacle_log),
         interval=(dt * 1000) / playback_speed,
         blit=True,
     )
