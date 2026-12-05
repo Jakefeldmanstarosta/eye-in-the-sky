@@ -53,7 +53,7 @@ $$
 v^{\max}_{\parallel,i} = \frac{d_i - b}{T}
 $$
 
-For points the drone is heading toward, the limit is large when those points are far away, so they rarely restrict the pilot's command. Closer in, the limit shrinks, so the drone's approach toward them will slow smoothly.
+For points the drone is heading toward, their limits are large when those points are far away, so they rarely restrict the pilot's command. Closer in, the limits shrink, so the drone's approach toward them will slow smoothly.
 
 **Inside the buffer**, $d_i - b$ is negative, which would make the limit negative. A negative limit would result in a velocity that forces the drone away from the point, pushing it back out of the buffer, which the pilot never commanded. To keep the pilot in control, the limit is clamped at zero instead: inside the buffer, the drone can't get any closer, but the pilot is free to move sideways relative to the point, or away from it, without being pushed. The full rule, for every point at once:
 
