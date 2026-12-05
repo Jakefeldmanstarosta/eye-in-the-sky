@@ -98,7 +98,7 @@ This is a simple form of a **control barrier function (CBF) safety filter**, sol
 - **Field of view and range:** the camera faces the commanded direction (keeping its last direction when the command is zero) and only sees points within its viewing angle and maximum range.
 - **Delay:** the filter receives the snapshot (position and visible readings) from a set time ago, rounded to whole time steps, while the drone keeps moving from its true position.
 
-**Safety filter.** The multi-point filter described above is applied each step to the readings that come out of the sensor: noisy, within the field of view and range, and delayed. It's passed into the simulation as a function, so a different filter (for example a QP-based one) can be swapped in without touching the simulation loop.
+**Safety filter.** The multi-point filter described in [The idea](#the-idea) is applied each step to the readings that come out of the sensor: noisy, within the field of view and range, and delayed. It's passed into the simulation as a function, so a different filter (for example a QP-based one) can be swapped in without touching the simulation loop.
 
 **Influence.** Each step, the filter also reports which points shaped its result: a point counts as influential if the final velocity sits exactly on its limit. Equivalently, removing that point would change the filtered velocity. Points that were violated by the command but fixed for free when a neighbouring point was fixed are not influential, because removing them wouldn't change the filtered velocity.
 
