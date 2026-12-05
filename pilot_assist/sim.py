@@ -183,7 +183,7 @@ def fly(
             positions_arr, noisy_obstacle_log, seen_mask_log, delay_steps, step
         )
 
-        # Filter out all points that weren't in the fov at the delayed step above
+        # Keep only the points that were in the fov at the delayed step above
         delayed_seen_obstacle_arr = delayed_obstacle_arr[delayed_seen_mask_arr]
 
         # SAFETY FILTER:
@@ -194,8 +194,9 @@ def fly(
         )
 
         # INFLUENCE POINTS:
-        # The filters mask only covers the points it received. Put each value
-        # back in its original slot (out of all M) using the delayed mask that chose them
+        # The filter's mask only covers the seen points it received. Put each value
+        # back in its original slot (out of all M) using delayed_seen_mask_arr,
+        # the mask that originally narrowed down the delayed noisy points
         full_influence_mask_arr = np.zeros(obstacle.shape[0], dtype=bool)
         full_influence_mask_arr[delayed_seen_mask_arr] = seen_influence_mask_arr
 

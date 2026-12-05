@@ -132,9 +132,10 @@ def safety_filter(commanded_velocity, position, obstacle):
         speed_par_arr >= allowed_speed_par_arr - EPSILON_ALLOWED_SPEED
     )
 
-    # Above mask only contains points that were not at the same position as the
-    # drone. Create a mask of size all points (even ones at same position) and
-    # place the above mask values in their respective spots
+    # Above mask only contains seen points that were not at the same position as the
+    # drone. Create a mask with one slot per seen point (even ones at same position)
+    # and place the above influence mask values in their respective places
+    # Keep in mind the total points sent to safety filter were only the seen points
     seen_influence_mask_arr = np.zeros(obstacle.shape[0], dtype=bool)
     seen_influence_mask_arr[outside_object] = outside_seen_influence_mask_arr
 
