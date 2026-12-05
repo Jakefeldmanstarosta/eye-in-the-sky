@@ -81,11 +81,7 @@ $$
 \vec v_{\text{new}} = \vec v_\perp + \vec v^{\text{new}}_{\parallel,i}
 $$
 
-Point $i$'s closing speed limit was exceeded, so $`0 \le v^{\max}_{\parallel,i} < v_{\parallel,i}`$. Because the two parts are perpendicular, Pythagoras then shows the new velocity is always slower than before:
-
-$$
-\lVert \vec v_{\text{new}} \rVert^2 = \lVert \vec v_\perp \rVert^2 + \left(v^{\max}_{\parallel,i}\right)^2 < \lVert \vec v_\perp \rVert^2 + v_{\parallel,i}^2 = \lVert \vec v \rVert^2
-$$
+Because point $i$'s limit was exceeded, the new part toward the point is shorter than the old one, while the perpendicular part stays the same. So each correction slows the drone down, and the result can never be faster than the pilot's command.
 
 Fixing one point can change the closing speed toward others, so limits that were previously met can become exceeded. The filter therefore re-checks every point and repeats until all limits are satisfied. Each correction only reduces the speed toward a point; the perpendicular part is kept exactly as it was, never sped up. So the overall speed never increases: the result is never faster than the pilot's command. If the solver can't find a safe velocity within a fixed number of passes, it stops and returns zero velocity, which satisfies every limit, so the solver always finishes mid-flight. The stop only lasts one step: the next step starts again from the pilot's latest command, so the pilot is never locked out.
 
