@@ -1,8 +1,12 @@
 # Pilot-Assist Obstacle Avoidance — 2D Toy Simulator
 
-![Demo flight](media/demo_with_velocity_graphs.png)
+![Demo flight animation](media/demo_gif.gif)
 
-*Diagonal pilot command past a polygon, with 90° FOV, 10 m range, distance-scaled ray noise and 0.3 s delay. Green points are the ones that shaped the filtered velocity.*
+*The drone flies straight ahead toward a triangular obstacle, with a 90° FOV, 10 m range, distance-scaled ray noise and a 0.3 s sensing delay (shown at 3× speed). Each frame shows only what the drone sees at that moment: red points are visible readings, and green points are the ones currently shaping the filtered velocity.*
+
+![Demo flight, full history](media/demo_png.png)
+
+*The same flight as a static plot, with every step's readings overlaid. The green band traces the obstacle face that steered the drone around the triangle.*
 
 A 2D Python simulator for a **pilot-assist safety filter** for a quadcopter. The pilot stays in control: the filter leaves their command alone when it's safe, and only removes the part of it that would bring the drone too close to an obstacle. It does nothing far from obstacles and acts strongly close to them.
 
@@ -69,6 +73,8 @@ run_demo.py        example run
 pip install -r requirements.txt
 python run_demo.py
 ```
+
+This opens an animation of the demo flight. Edit `run_demo.py` to change the pilot, the sensor settings (`IDEAL` or `REALISTIC`) or the obstacle, to show the static plot instead, or to save the animation as a GIF.
 
 ## Known limitations
 

@@ -1,7 +1,8 @@
 """Flight simulation loop: pilot, sensor, safety filter, motion."""
 
-import numpy as np
 from dataclasses import dataclass
+
+import numpy as np
 from config import EPSILON_ZERO_VELOCITY
 from sensor import add_delay, add_fov, add_noise
 
@@ -139,7 +140,7 @@ def fly(
         (num_of_positions - 1, obstacle.shape[0]), dtype=bool
     )  # (N - 1, M), bool
 
-    # Simulate motion through time. Each step computes position[step] from position[step-1].
+    # Simulate motion through time. Each step computes position[step] from position[step-1]
     # Initial position is already given
     for step in range(1, num_of_positions):
         # GET VELOCITY/SPEED:

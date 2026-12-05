@@ -1,7 +1,7 @@
 """Static plots and animation of a simulated flight."""
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.animation import FuncAnimation, PillowWriter
 
 
@@ -174,7 +174,7 @@ def plot(
     _style_position_axis(axs[0, 0], "Ground Truth")
 
     # DRONE POSITION / OBSTACLE GRAPH (DRONE POV):
-    (trail_drone_pov_line,) = axs[0, 1].plot(
+    (_trail_drone_pov_line,) = axs[0, 1].plot(
         positions_arr[:, 1],
         positions_arr[:, 0],
         "-",
@@ -183,7 +183,7 @@ def plot(
         linewidth=2,
     )
 
-    (drone_drone_pov_line,) = axs[0, 1].plot(
+    (_drone_drone_pov_line,) = axs[0, 1].plot(
         positions_arr[-1, 1],
         positions_arr[-1, 0],
         "P",
@@ -300,7 +300,7 @@ def plot(
         _style_velocity_axis(axs[1, 0], "Forward Velocity (x)")
 
         # Commanded/Filtered Velocity vs Time (Y):
-        (commanded_velocity_y_line,) = axs[1, 1].plot(
+        (_commanded_velocity_y_line,) = axs[1, 1].plot(
             time_arr,
             commanded_velocities_log[:, 1],
             "--",
@@ -308,7 +308,7 @@ def plot(
             label="Commanded Velocity",
             linewidth=2,
         )
-        (filtered_velocity_y_line,) = axs[1, 1].plot(
+        (_filtered_velocity_y_line,) = axs[1, 1].plot(
             time_arr,
             filtered_velocities_log[:, 1],
             "-",

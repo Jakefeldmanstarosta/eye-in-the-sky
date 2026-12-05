@@ -1,7 +1,6 @@
 """Minimally invasive safety filter that limits closing speed toward obstacles."""
 
 import numpy as np
-
 from config import (
     EPSILON_ALLOWED_SPEED,
     EPSILON_DISTANCE,
@@ -60,15 +59,15 @@ def safety_filter(commanded_velocity, position, obstacle):
     d_obstacle_arr, distance_obstacle_arr = get_distances(obstacle, position)
     # Skip points on top of the drone: the direction to them is undefined
     # The rest are still checked, so the pilot can move away without making it worse
-    outside_object = distance_obstacle_arr > EPSILON_DISTANCE  # (M,), bool
+    outside_object = distance_obstacle_arr > EPSILON_DISTANCE  # (K,), bool
     d_obstacle_arr = d_obstacle_arr[outside_object]
     distance_obstacle_arr = distance_obstacle_arr[outside_object]
-    # [:, np.newaxis]: (M,) to (M,1), so that each row is divided by its own distance
-    d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]  # (M, 2), (x, y)
+    # [:, np.newaxis]: (K,) to (K,1), so that each row is divided by its own distance
+    d_hat_arr = d_obstacle_arr / distance_obstacle_arr[:, np.newaxis]  # (K, 2), (x, y)
 
     # PARALLEL SPEED CALCULATION:
     # Closing speed toward each point (positive -> moving toward it)
-    speed_par_arr = d_hat_arr @ commanded_velocity  # (M,), m/s
+    speed_par_arr = d_hat_arr @ commanded_velocity  # (K,), m/s
 
     # FUTURE COLLISION CHECK:
     # If velocity is not in the direction of any points, return the velocity
@@ -80,7 +79,7 @@ def safety_filter(commanded_velocity, position, obstacle):
     # CREATE SAFETY BUFFERS:
     # Add buffer around each point. Extra margin so a late or imperfect
     # correction ends up in the buffer, not the obstacle
-    distance_buffer_arr = distance_obstacle_arr - SAFETY_BUFFER_DISTANCE  # (M,), m
+    distance_buffer_arr = distance_obstacle_arr - SAFETY_BUFFER_DISTANCE  # (K,), m
 
     # FILTER VELOCITY:
     # Allowed closing speed = (distance to buffer) / T. Inside the buffer that
@@ -88,7 +87,7 @@ def safety_filter(commanded_velocity, position, obstacle):
     # push away (pilot stays in control)
     allowed_speed_par_arr = np.maximum(
         0, distance_buffer_arr / TIME_TO_BUFFER_THRESHOLD
-    )  # (M,), m/s
+    )  # (K,), m/s
 
     # SOLVER:
     # Adjust the commanded velocity until every limit is met, by repeatedly fixing the

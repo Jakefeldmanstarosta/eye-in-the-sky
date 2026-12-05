@@ -1,7 +1,6 @@
 """Build obstacles (walls, polygons) as evenly spaced points."""
 
 import numpy as np
-
 from config import POINT_SPACING
 
 
