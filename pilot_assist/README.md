@@ -23,11 +23,11 @@ pip install -r requirements.txt
 python run_demo.py
 ```
 
-This opens an animation of the demo flight. To experiment, open `run_demo.py`: the `TRY` comments list everything you can change, including the pilot, the obstacle, the sensor and filter settings, the playback speed, saving a GIF, and more.
+This opens an animation of the demo flight. To experiment, open `run_demo.py`: the `TRY` comments list everything you can change, including the pilot, the obstacle, the sensor settings, the filter settings, the playback speed, saving a GIF, and more.
 
 ## The idea
 
-**The pilot stays in control.** The filter is designed to be minimally invasive: it changes the pilot's command only as much as needed to avoid a collision, and never adds motion the pilot didn't ask for. It never steers with commands of its own; it only limits the part of the pilot's command heading into obstacles. Because the rest of the command is kept, the drone can still end up curving around an obstacle, as in the demo.
+**The pilot stays in control.** The filter is designed to be minimally invasive: it changes the pilot's command only as much as needed to avoid a collision, and never adds motion the pilot didn't ask for. It never steers with commands of its own; it only limits the part of the pilot's command heading into obstacles. Because the rest of the command is kept, the drone slides along an obstacle whenever part of the command runs along it, as in the demo, and only stops when heading straight into it.
 
 **Obstacles as points.** Each obstacle is represented as a set of small, evenly spaced points, much like the points a depth camera produces. Every point is handled separately, so any shape works the same way.
 
@@ -53,7 +53,7 @@ $$
 v^{\max}_{\parallel,i} = \frac{d_i - b}{T}
 $$
 
-For points the drone is heading toward, their limits are large when those points are far away, so they rarely restrict the pilot's command. Closer in, the limits shrink, so the drone's approach toward them will slow smoothly.
+For points the drone is heading toward, their limits are large when those points are far away, so they rarely restrict the pilot's command. Closer in, the limits shrink smoothly, so the allowed approach speed drops the closer the drone gets.
 
 **Inside the buffer**, $d_i - b$ is negative, which would make the limit negative. A negative limit would result in a velocity that forces the drone away from the point, pushing it back out of the buffer, which the pilot never commanded. To keep the pilot in control, the limit is clamped at zero instead: inside the buffer, the drone can't get any closer, but the pilot is free to move sideways relative to the point, or away from it, without being pushed. The full rule, for every point at once:
 
@@ -83,7 +83,7 @@ $$
 
 Because point $i$'s limit was exceeded, the new part toward the point is shorter than the old one, while the perpendicular part stays the same. So each correction slows the drone down, and the result can never be faster than the pilot's command.
 
-Fixing one point can change the closing speed toward others, so limits that were previously met can become exceeded. The filter therefore re-checks every point and repeats until all limits are satisfied. Each correction only reduces the speed toward a point; the perpendicular part is kept exactly as it was, never sped up. So the overall speed never increases: the result is never faster than the pilot's command. If the solver can't find a safe velocity within a fixed number of passes, it stops and returns zero velocity, which satisfies every limit, so the solver always finishes mid-flight. The stop only lasts one step: the next step starts again from the pilot's latest command, so the pilot is never locked out.
+Fixing one point can change the closing speed toward others, so limits that were previously met can become exceeded. The filter therefore re-checks every point and repeats until all limits are satisfied. If the solver can't find a safe velocity within a fixed number of passes, it stops and returns zero velocity, which satisfies every limit, so the solver always finishes mid-flight. The stop only lasts one step: the next step starts again from the pilot's latest command, so the pilot is never locked out.
 
 This is a simple form of a **control barrier function (CBF) safety filter**, solved by iterative projection rather than a quadratic-programming solver.
 
@@ -98,11 +98,11 @@ This is a simple form of a **control barrier function (CBF) safety filter**, sol
 - **Field of view and range:** the camera faces the commanded direction (keeping its last direction when the command is zero) and only sees points within its viewing angle and maximum range.
 - **Delay:** the filter receives the snapshot (position and visible readings) from a set time ago, rounded to whole time steps, while the drone keeps moving from its true position.
 
-**Safety filter.** The multi-point filter described above, applied to every visible point each step. It's passed into the simulation as a function, so a different filter (for example a QP-based one) can be swapped in without touching the simulation loop.
+**Safety filter.** The multi-point filter described above, applied each step to the readings that come out of the sensor: noisy, within the field of view and range, and delayed. It's passed into the simulation as a function, so a different filter (for example a QP-based one) can be swapped in without touching the simulation loop.
 
 **Influence.** Each step, the filter also reports which points shaped its result: a point counts as influential if the final velocity sits exactly on its limit. Equivalently, removing that point would change the filtered velocity. Points that were violated by the command but fixed for free when a neighbouring point was fixed are not influential, because removing them wouldn't change the filtered velocity.
 
-**Simulation and plots.** The flight runs in fixed time steps, with the drone moving at the filtered velocity each step. Everything is recorded and shown as a static plot or an animation (optionally saved as a GIF), with ground truth, the drone's view, and commanded vs filtered velocity side by side. Two sensor presets are included: ideal (perfect sensing) and realistic.
+**Simulation and plots.** The flight runs in fixed time steps, with the drone moving at the filtered velocity each step. Everything is recorded and shown as a static plot or an animation (optionally saved as a GIF), with ground truth, the drone's view, and commanded vs filtered velocity side by side. Two sensor presets are included as starting points, ideal (perfect sensing) and realistic, and every value in them can be changed in `run_demo.py`.
 
 ## Conventions
 
@@ -115,7 +115,7 @@ This is a simple form of a **control barrier function (CBF) safety filter**, sol
 config.py          constants and conventions
 geometry.py        distance and displacement helpers
 obstacles.py       walls and polygons as evenly spaced points
-pilots.py          example pilot inputs (time -> commanded velocity)
+pilots.py          example pilots (time -> commanded velocity)
 sensor.py          ray noise, field of view and range, delay
 safety_filter.py   the safety filter
 sim.py             flight simulation loop
@@ -129,12 +129,12 @@ run_demo.py        example run
 - **No occlusion:** points behind other surfaces still count as visible if they're within the field of view and range. Hidden points are farther away than the visible face, so their limits are rarely active, which the influence plot confirms.
 - **Radial-only noise:** no sideways error, and noise is independent from step to step.
 - **Speed is not preserved:** when the filter cuts the closing speed, the remaining sideways speed is left as it is rather than scaled up to the commanded speed. This is deliberate (adding speed near obstacles would be both less safe and less predictable for the pilot), but it means the drone slows down when sliding along walls.
-- **Iterative projection:** it finds a safe velocity, but not always the closest safe velocity to the command; a QP solver would give the exact optimum. I chose it to build the solver from scratch and understand every step, and because it's simple, dependency-free and cheap enough to run onboard small hardware. Comparing it against a QP is listed under next steps.
+- **Iterative projection:** it finds a safe velocity, but not always the closest safe velocity to the command; a QP solver would give the exact optimum. I chose this approach so I could build the solver from scratch and understand every step, and because it's simple, dependency-free and cheap enough to run onboard small hardware. Comparing it against a QP is listed under next steps.
 
 ## Next steps
 
 - Move the filter into 3D in Gazebo with PX4 SITL, then onto the real drone.
-- Possible extensions here: compare against a QP solver (e.g. CVXPY) on closeness to the command and run time, and add automated tests for key properties (e.g. the output is never faster than the command).
+- Possible extensions this 2D prototype: compare against a QP solver (e.g. CVXPY) on closeness to the command and run time, and turn the checks I ran by hand (e.g. the output is never faster than the command) into automated tests.
 
 ## Development history
 
