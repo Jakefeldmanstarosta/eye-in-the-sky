@@ -178,7 +178,7 @@ def fly(
         noisy_obstacle_log[step - 1] = noisy_obstacle_arr
         seen_mask_log[step - 1] = seen_mask_arr
         # Snapshot from delay_steps ago
-        # position, all noisy points, and the mask that chose them
+        # position, all noisy points, and the mask of which of them were seen
         delayed_position, delayed_obstacle_arr, delayed_seen_mask_arr = add_delay(
             positions_arr, noisy_obstacle_log, seen_mask_log, delay_steps, step
         )
