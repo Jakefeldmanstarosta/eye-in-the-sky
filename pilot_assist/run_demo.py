@@ -9,6 +9,7 @@ import visual
 # Perfect sensor: fly's defaults (no noise, 360 degree view, infinite range, no delay)
 IDEAL = {}
 # Imperfect sensor, roughly like a real depth camera
+# TRY: tweak these values (e.g. a wider fov_angle or a longer delay)
 REALISTIC = {
     "noise_level": 0.1,  # m
     "growth_rate": 0.05,  # unitless
