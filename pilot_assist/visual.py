@@ -546,7 +546,7 @@ def animation(
         )
 
         _set_velocity_limits(axs[1, 1], time_arr, all_velocities, 0.25)
-        _style_velocity_axis(axs[1, 1], "Forward Velocity (x)")
+        _style_velocity_axis(axs[1, 1], "Sideways Velocity (y)")
 
         fig.legend(
             handles=[commanded_velocity_x_line, filtered_velocity_x_line],
@@ -639,7 +639,7 @@ def animation(
     if save_path:
         # Render each frame to a GIF
         # FPS = 1 / dt so it plays in real time
-        anim.save(save_path, writer=PillowWriter(fps=(1 / dt), dpi=70))
+        anim.save(save_path, writer=PillowWriter(fps=(1 / dt)), dpi=70)
         plt.close(fig)  # Don't leave figure open in memory
     else:
         plt.show()
