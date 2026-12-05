@@ -23,7 +23,7 @@ pip install -r requirements.txt
 python run_demo.py
 ```
 
-This opens an animation of the demo flight. To experiment, open `run_demo.py`: the `TRY` comments show everything you can change, from the pilot, obstacle and sensor settings to the playback speed and saving a GIF.
+This opens an animation of the demo flight. To experiment, open `run_demo.py`: the `TRY` comments list everything you can change, including the pilot, the obstacle, the sensor and filter settings, the playback speed, saving a GIF, and more.
 
 ## The idea
 
