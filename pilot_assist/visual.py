@@ -150,6 +150,7 @@ def plot(
         "-",
         color="tab:purple",
         label="Drone Trail",
+        linewidth=2,
     )
 
     # Plot the 'drone' marker at the final position
@@ -189,6 +190,7 @@ def plot(
         "-",
         color="tab:purple",
         label="Drone Trail",
+        linewidth=2,
     )
 
     (drone_drone_pov_line,) = axs[0, 1].plot(
@@ -394,7 +396,8 @@ def animation(
             animation as a GIF at this path (e.g. "media/flight.gif")
             instead of showing it. Defaults to None (show in a window).
     """
-    # Setting squeeze to false keeps it a (1,2) shape instead of (2,), allowing for indices like [0,0] even when there is only one row
+    # Setting squeeze to false keeps it a (1,2) shape instead of (2,),
+    # allowing for indices like [0,0] even when there is only one row
     # Height scales with nrows so panels stay same size
     nrows = 2 if velocity_graphs else 1
     fig, axs = plt.subplots(
@@ -453,7 +456,7 @@ def animation(
             [],
             [],
             "o",
-            color="grey",
+            color="tab:grey",
             label="Unseen Obstacle Points",
             markersize=2,
             alpha=0.5,
