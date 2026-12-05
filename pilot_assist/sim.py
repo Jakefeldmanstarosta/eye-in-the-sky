@@ -134,8 +134,9 @@ def fly(
     delay_steps = round(delay / dt)  # seconds to nearest whole number of steps
 
     # INFLUENCE POINTS:
-    # Logs influence mask created in each iteration, stores which points had an effect on the
-    # drone's velocity at each point in time. Used only for plotting
+    # Logs influence mask created in each iteration, 
+    # stores which points had an effect on the drone's
+    # velocity at each point in time. Used only for plotting
     influence_mask_log = np.zeros(
         (num_of_positions - 1, obstacle.shape[0]), dtype=bool
     )  # (N - 1, M), bool
@@ -176,7 +177,8 @@ def fly(
         # Update logs first: add_delay reads this step's entry when delay is 0
         noisy_obstacle_log[step - 1] = noisy_obstacle_arr
         seen_mask_log[step - 1] = seen_noisy_obstacle_mask
-        # Snapshot from delay_steps ago. position, visible noisy points, and the mask that chose them.
+        # Snapshot from delay_steps ago
+        # position, visible noisy points, and the mask that chose them
         delayed_position, delayed_seen_noisy_obstacle_arr, delayed_mask_arr = add_delay(
             positions_arr, noisy_obstacle_log, seen_mask_log, delay_steps, step
         )

@@ -27,7 +27,8 @@ def _set_position_limits(ax, all_positions, margin):
     ax.margins(margin)
     # Fit the view to the above data limits
     ax.autoscale_view()
-    # Equal metres both ways. This widens the view to achieve this instead of shrinking the panel
+    # Equal metres both ways
+    # This widens the view to achieve this instead of shrinking the panel
     ax.set_aspect("equal", adjustable="datalim")
 
 

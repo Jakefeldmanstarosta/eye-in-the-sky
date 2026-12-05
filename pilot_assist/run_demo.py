@@ -1,14 +1,14 @@
 """Run an example flight and animate it."""
 
-from obstacles import polygon
-from safety_filter import safety_filter
-from sim import fly
-from pilots import straight, diagonal, forward_then_right
-from visual import animation, plot
+import obstacles
+import pilots
+import safety_filter
+import sim
+import visual
 
 # Perfect sensor: fly's defaults (no noise, 360 degree view, infinite range, no delay)
 IDEAL = {}
-# Realistic sensor
+# Imperfect sensor, roughly like a real depth camera
 REALISTIC = {
     "noise_level": 0.1,
     "growth_rate": 0.05,
@@ -18,27 +18,34 @@ REALISTIC = {
 }
 
 if __name__ == "__main__":
-    obstacle = polygon((5, -2.5), (15, -2.5), (15, 5))
+    # TRY: Swap out the pilot (pilots.diagonal, pilots.forward_then_right)
+    # TRY: IDEAL instead of REALISTIC
+    # TRY: Your own polygon corners
+    obstacle = obstacles.polygon((5, -2.5), (15, -2.5), (15, 5))
 
-    log = fly(
+    log = sim.fly(
         dt=0.1,
         duration=23,
-        pilot=straight,
-        safety_filter=safety_filter,
+        pilot=pilots.straight,
+        safety_filter=safety_filter.safety_filter,
         obstacle=obstacle,
         **REALISTIC,
     )
 
-    plot(
+    # Static plot of the entire flight
+    # Uncomment to use
+    # visual.plot(
+    #     log=log,
+    #     real_obstacle=obstacle,
+    #     unseen_points=True,
+    #     velocity_graphs=True,
+    # )
+
+    # Set save_path to save a GIF of the animation
+    # locally instead of displaying it
+    visual.animation(
         log=log,
         real_obstacle=obstacle,
-        unseen_points=True,
-        velocity_graphs=True,
-    )
-
-    animation(
-        log=log,
-        real_obstacle=polygon,
         unseen_points=True,
         velocity_graphs=True,
         playback_speed=3,

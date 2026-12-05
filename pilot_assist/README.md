@@ -88,3 +88,8 @@ This opens an animation of the demo flight. Edit `run_demo.py` to change the pil
 - Compare against a QP solver (e.g. CVXPY): closeness to the command, active points, run time.
 - Metrics and tests (e.g. the output is never faster than the command; zero command gives zero output).
 - Move to 3D in Gazebo with PX4 SITL, then onto the real drone.
+
+
+## About this project
+
+The simulator, algorithm and code are my own work, written by hand. Docstrings and this README were drafted with help from an AI assistant (Claude) and edited by me.
