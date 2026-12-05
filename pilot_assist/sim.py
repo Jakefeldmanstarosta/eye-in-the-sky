@@ -100,7 +100,9 @@ def fly(
 
     # VELOCITY LOGS (FOR PLOTTING):
     # N - 1: one velocity per interval between positions
-    commanded_velocities_log = np.zeros((num_of_positions - 1, 2))  # (N - 1, 2), m/s, (vx, vy)
+    commanded_velocities_log = np.zeros(
+        (num_of_positions - 1, 2)
+    )  # (N - 1, 2), m/s, (vx, vy)
     filtered_velocities_log = np.zeros((num_of_positions - 1, 2))
     # Not np.arange(0, duration, dt): repeatedly adding a float dt can drift
     # Multiplying integers once by dt will not.

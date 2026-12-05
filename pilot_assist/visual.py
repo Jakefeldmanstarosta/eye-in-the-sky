@@ -379,7 +379,7 @@ def animation(
     noisy_obstacle_log = log.noisy_obstacle_log
     seen_mask_log = log.seen_mask_log
     influence_mask_log = log.influence_mask_log
-    
+
     # Setting squeeze to false keeps it a (1,2) shape instead of (2,),
     # allowing for indices like [0,0] even when there is only one row
     # Height scales with nrows so panels stay same size
