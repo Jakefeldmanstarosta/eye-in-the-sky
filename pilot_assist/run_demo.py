@@ -54,8 +54,8 @@ if __name__ == "__main__":
 
     # TRY: static plot of the entire flight (uncomment to use)
     # If the animation runs too, this opens after its window is closed
-    visual.plot(
-        log=log,
-        unseen_points=True,
-        velocity_graphs=True,
-    )
+    # visual.plot(
+    #     log=log,
+    #     unseen_points=True,
+    #     velocity_graphs=True,
+    # )
