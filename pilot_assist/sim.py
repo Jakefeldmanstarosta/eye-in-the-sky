@@ -157,6 +157,8 @@ def fly(
         noisy_obstacle_arr = add_noise(
             obstacle, positions_arr[step - 1], noise_level, growth_rate, rng
         )  # (M, 2), m, (x, y)
+        # From here on only the noisy readings are used
+        # The true obstacle is only used for its size (M)
 
         # FOV:
         # If commanded speed is non-zero (within some tolerance), camera direction becomes
