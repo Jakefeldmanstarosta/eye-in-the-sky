@@ -102,7 +102,7 @@ This is a simple form of a **control barrier function (CBF) safety filter**, sol
 
 **Influence.** Each step, the filter also reports which points shaped its result: a point counts as influential if the final velocity sits exactly on its limit. Equivalently, removing that point would change the filtered velocity. Points that were violated by the command but fixed for free when a neighbouring point was fixed are not influential, because removing them wouldn't change the filtered velocity.
 
-**Simulation and plots.** The flight runs in fixed time steps, with the drone moving at the filtered velocity each step. Everything is recorded and shown as a static plot or an animation (optionally saved as a GIF), with ground truth, the drone's view, and commanded vs filtered velocity side by side. Two sensor presets are included as starting points, ideal (perfect sensing) and realistic, and every value in them can be changed in `run_demo.py`.
+**Simulation and plots.** The flight runs in fixed time steps, with the drone moving at the filtered velocity each step. Everything is recorded and shown as a static plot or an animation (optionally saved as a GIF), with ground truth, the drone's POV, and commanded vs filtered velocity side by side. Two sensor presets are included as starting points, ideal (perfect sensing) and realistic, and every value in them can be changed in `run_demo.py`.
 
 ## Conventions
 
