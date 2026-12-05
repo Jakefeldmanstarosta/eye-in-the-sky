@@ -53,7 +53,7 @@ $$
 v^{\max}_{\parallel,i} = \frac{d_i - b}{T}
 $$
 
-For points the drone is heading toward, their limits are large when those points are far away, so they rarely restrict the pilot's command. As the drone gets closer, the limits shrink smoothly, lowering the allowed approach speed.
+For points the drone is heading toward, their limits are large when those points are far away, so they rarely restrict the pilot's command. As the drone gets closer, their allowed approach speeds shrink smoothly..
 
 **Inside the buffer**, $d_i - b$ is negative, which would make the limit negative. A negative limit would result in a velocity that forces the drone away from the point, pushing it back out of the buffer, which the pilot never commanded. To keep the pilot in control, the limit is clamped at zero instead: inside the buffer, the drone can't get any closer, but the pilot is free to move sideways relative to the point, or away from it, without being pushed. The full rule, for every point at once:
 
@@ -98,7 +98,7 @@ This is a simple form of a **control barrier function (CBF) safety filter**, sol
 - **Field of view and range:** the camera faces the commanded direction (keeping its last direction when the command is zero) and only sees points within its viewing angle and maximum range.
 - **Delay:** the filter receives the snapshot (position and visible readings) from a set time ago, rounded to whole time steps, while the drone keeps moving from its true position.
 
-**Safety filter.** The multi-point filter described above, applied each step to the readings that come out of the sensor: noisy, within the field of view and range, and delayed. It's passed into the simulation as a function, so a different filter (for example a QP-based one) can be swapped in without touching the simulation loop.
+**Safety filter.** The multi-point filter described above is applied each step to the readings that come out of the sensor: noisy, within the field of view and range, and delayed. It's passed into the simulation as a function, so a different filter (for example a QP-based one) can be swapped in without touching the simulation loop.
 
 **Influence.** Each step, the filter also reports which points shaped its result: a point counts as influential if the final velocity sits exactly on its limit. Equivalently, removing that point would change the filtered velocity. Points that were violated by the command but fixed for free when a neighbouring point was fixed are not influential, because removing them wouldn't change the filtered velocity.
 
@@ -129,12 +129,12 @@ run_demo.py        example run
 - **No occlusion:** points behind other surfaces still count as visible if they're within the field of view and range. Hidden points are farther away than the visible face, so their limits are rarely active, which the influence plot confirms.
 - **Radial-only noise:** no sideways error, and noise is independent from step to step.
 - **Speed is not preserved:** when the filter cuts the closing speed, the remaining sideways speed is left as it is rather than scaled up to the commanded speed. This is deliberate (adding speed near obstacles would be both less safe and less predictable for the pilot), but it means the drone slows down when sliding along walls.
-- **Iterative projection:** it finds a safe velocity, but not always the closest safe velocity to the command; a QP solver would give the exact optimum. I chose this approach so I could build the solver from scratch and understand every step, and because it's simple, dependency-free and cheap enough to run onboard small hardware. Comparing it against a QP is listed under next steps.
+- **Always safe, not always optimal:** it finds a safe velocity, but not always the closest safe velocity to the command; a QP solver would give the exact optimum. I chose this approach so I could build the solver from scratch and understand every step, and because it's simple and light enough to run on small onboard hardware.
 
 ## Next steps
 
 - Move the filter into 3D in Gazebo with PX4 SITL, then onto the real drone.
-- Possible extensions this 2D prototype: compare against a QP solver (e.g. CVXPY) on closeness to the command and run time, and turn the checks I ran by hand (e.g. the output is never faster than the command) into automated tests.
+- Possible extensions to this 2D prototype: compare against a QP solver (e.g. CVXPY) on closeness to the command and run time, and turn the checks I ran by hand (e.g. the output is never faster than the command) into automated tests.
 
 ## Development history
 
