@@ -165,7 +165,7 @@ def fly(
         if commanded_speed > EPSILON_ZERO_VELOCITY:
             camera_direction = commanded_velocity / commanded_speed
         # Stores which noisy points were in the fov
-        seen_noisy_obstacle_mask = add_fov(
+        seen_mask_arr = add_fov(
             noisy_obstacle_arr,
             positions_arr[step - 1],
             camera_direction,
@@ -176,9 +176,9 @@ def fly(
         # DELAY:
         # Update logs first: add_delay reads this step's entry when delay is 0
         noisy_obstacle_log[step - 1] = noisy_obstacle_arr
-        seen_mask_log[step - 1] = seen_noisy_obstacle_mask
+        seen_mask_log[step - 1] = seen_mask_arr
         # Snapshot from delay_steps ago
-        # position, visible noisy points, and the mask that chose them
+        # position, all noisy points, and the mask that chose them
         delayed_position, delayed_obstacle_arr, delayed_seen_mask_arr = add_delay(
             positions_arr, noisy_obstacle_log, seen_mask_log, delay_steps, step
         )
@@ -189,20 +189,20 @@ def fly(
         # SAFETY FILTER:
         # Current velocity command, delayed view: position and seen noisy points from
         # delay_steps ago
-        filtered_velocity, influence_mask = safety_filter(
+        filtered_velocity, seen_influence_mask_arr = safety_filter(
             commanded_velocity, delayed_position, delayed_seen_obstacle_arr
         )
 
         # INFLUENCE POINTS:
         # The filters mask only covers the points it received. Put each value
         # back in its original slot (out of all M) using the delayed mask that chose them
-        influence_point_mask = np.zeros(obstacle.shape[0], dtype=bool)
-        influence_point_mask[delayed_seen_mask_arr] = influence_mask
+        full_influence_mask_arr = np.zeros(obstacle.shape[0], dtype=bool)
+        full_influence_mask_arr[delayed_seen_mask_arr] = seen_influence_mask_arr
 
         # LOGS FOR PLOTTING
         commanded_velocities_log[step - 1] = commanded_velocity
         filtered_velocities_log[step - 1] = filtered_velocity
-        influence_mask_log[step - 1] = influence_point_mask
+        influence_mask_log[step - 1] = full_influence_mask_arr
 
         # MOVEMENT:
         # pos2 = pos1 + vdt, v being the filtered velocity returned from safety filter
