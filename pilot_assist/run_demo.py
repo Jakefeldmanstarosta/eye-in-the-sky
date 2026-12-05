@@ -19,6 +19,8 @@ REALISTIC = {
 }
 
 if __name__ == "__main__":
+    # TRY: change SAFETY_BUFFER_DISTANCE or TIME_TO_BUFFER_THRESHOLD in config.py
+
     # TRY: your own polygon vertices, each (x,y) in metres (x forward, y right)
     obstacle = obstacles.polygon((5, -2.5), (15, -2.5), (15, 5))
 
