@@ -41,8 +41,9 @@ if __name__ == "__main__":
     #     velocity_graphs=True,
     # )
 
-    # Set save_path to save a GIF of the animation
-    # locally instead of displaying it
+    # Set save_path to save a GIF of the animation locally instead of displaying it
+    # Saving renders every frame and can take a minute or more, with no window shown
+    # It's not frozen, it's just rendering
     visual.animation(
         log=log,
         real_obstacle=obstacle,
