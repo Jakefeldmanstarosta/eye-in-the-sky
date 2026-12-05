@@ -78,7 +78,6 @@ def _style_velocity_axis(ax, title):
 
 def plot(
     log,
-    real_obstacle,
     unseen_points=True,
     velocity_graphs=True,
 ):
@@ -105,8 +104,6 @@ def plot(
     Args:
         log (FlightLog): Everything recorded during the flight, as returned
             by fly(); see FlightLog for each field's shape and units.
-        real_obstacle (np.ndarray): True obstacle points, shape (M, 2), in
-            metres.
         unseen_points (bool): If True, also plot the readings the drone
             did not see, in grey. Defaults to True.
         velocity_graphs (bool): If True, plot the velocity panels; if
@@ -120,6 +117,7 @@ def plot(
     noisy_obstacle_log = log.noisy_obstacle_log
     seen_mask_log = log.seen_mask_log
     influence_mask_log = log.influence_mask_log
+    real_obstacle = log.obstacle
 
     # Setting squeeze to false keeps it a (1,2) shape instead of (2,),
     # allowing for indices like [0,0] even when there is only one row
@@ -335,7 +333,6 @@ def plot(
 
 def animation(
     log,
-    real_obstacle,
     unseen_points=True,
     velocity_graphs=True,
     playback_speed=1,
@@ -359,8 +356,6 @@ def animation(
     Args:
         log (FlightLog): Everything recorded during the flight, as returned
             by fly(); see FlightLog for each field's shape and units.
-        real_obstacle (np.ndarray): True obstacle points, shape (M, 2), in
-            metres.
         unseen_points (bool): If True, also show the readings the drone
             did not see, in grey. Defaults to True.
         velocity_graphs (bool): If True, show the velocity panels; if
@@ -380,6 +375,7 @@ def animation(
     noisy_obstacle_log = log.noisy_obstacle_log
     seen_mask_log = log.seen_mask_log
     influence_mask_log = log.influence_mask_log
+    real_obstacle = log.obstacle
 
     # Setting squeeze to false keeps it a (1,2) shape instead of (2,),
     # allowing for indices like [0,0] even when there is only one row

@@ -18,7 +18,7 @@ REALISTIC = {
 }
 
 if __name__ == "__main__":
-    # TRY: your own polygon corners, each (x,y) in metres (x forward, y right)
+    # TRY: your own polygon vertices, each (x,y) in metres (x forward, y right)
     obstacle = obstacles.polygon((5, -2.5), (15, -2.5), (15, 5))
 
     # TRY: a smaller dt (time step in s) for finer steps, but slower to run and save
@@ -41,23 +41,21 @@ if __name__ == "__main__":
     # TRY: unseen_points=True to also show the readings outside the camera's view
     # TRY: velocity_graphs=False to show only the position panels
     # TRY: a different playback_speed (1 is real time)
-    # Set save_path to save a GIF of the animation locally instead of displaying it
+    # TRY: set save_path to save a GIF of the animation instead of displaying it
     # Saving renders every frame and can take a minute or more, with no window shown
     # It's not frozen, it's just rendering
     visual.animation(
         log=log,
-        real_obstacle=obstacle,
         unseen_points=False,
         velocity_graphs=True,
         playback_speed=3,
         save_path=None,
     )
 
-    # Static plot of the entire flight (uncomment to use)
+    # TRY: static plot of the entire flight (uncomment to use)
     # If the animation runs too, this opens after its window is closed
-    # visual.plot(
-    #     log=log,
-    #     real_obstacle=obstacle,
-    #     unseen_points=True,
-    #     velocity_graphs=True,
-    # )
+    visual.plot(
+        log=log,
+        unseen_points=True,
+        velocity_graphs=True,
+    )

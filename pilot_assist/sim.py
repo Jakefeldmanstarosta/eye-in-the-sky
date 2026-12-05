@@ -13,8 +13,8 @@ class FlightLog:
 
     N is the number of positions (one more than the number of steps,
     since there is a position at both ends of each step), and M is the
-    number of obstacle points. Everything except positions_arr has one
-    entry per step.
+    number of obstacle points. Everything except positions_arr and
+    obstacle has one entry per step.
     """
 
     positions_arr: np.ndarray  # (N, 2), m, (x, y)
@@ -24,6 +24,7 @@ class FlightLog:
     noisy_obstacle_log: np.ndarray  # (N - 1, M, 2), m, (x, y)
     seen_mask_log: np.ndarray  # (N - 1, M), bool
     influence_mask_log: np.ndarray  # (N - 1, M), bool
+    obstacle: np.ndarray  # (M, 2), m, (x, y)
 
 
 def fly(
@@ -89,9 +90,9 @@ def fly(
 
     Returns:
         FlightLog: Everything recorded during the flight (positions,
-            commanded and filtered velocities, times, noisy readings, and
-            the seen and influence masks). See FlightLog for each field's
-            shape and units.
+            commanded and filtered velocities, times, noisy readings, the
+            seen and influence masks, and the true obstacle). See FlightLog
+            for each field's shape and units.
     """
     # MOTION:
     # +1: positions at both t = 0 and t = duration (n intervals, n + 1 points)
@@ -158,7 +159,7 @@ def fly(
             obstacle, positions_arr[step - 1], noise_level, growth_rate, rng
         )  # (M, 2), m, (x, y)
         # From here on only the noisy readings are used
-        # The true obstacle is only used for its size (M)
+        # The true obstacle is only used for its size (M) and returned for plotting
 
         # FOV:
         # If commanded speed is non-zero (within some tolerance), camera direction becomes
@@ -220,4 +221,5 @@ def fly(
         noisy_obstacle_log=noisy_obstacle_log,
         seen_mask_log=seen_mask_log,
         influence_mask_log=influence_mask_log,
+        obstacle=obstacle,
     )
